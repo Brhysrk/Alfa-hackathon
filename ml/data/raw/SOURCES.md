@@ -12,7 +12,7 @@
 | fns/revexp.zip | ФНС: суммы доходов и расходов по бухотчётности | открытые данные |
 | fns/paytax.zip | ФНС: сведения об уплаченных налогах | открытые данные |
 | fns/taxoffence.zip | ФНС: налоговые правонарушения и штрафы | открытые данные |
-| fns/rsmp.zip | ФНС: реестр МСП на 10.10.2026 | открытые данные |
+| fns/rsmp.zip | ФНС: реестр МСП на 10.10.2026 (7594 XML, 21 ГБ после распаковки; содержит ФИО реальных ИП, использовать только для агрегатов) | открытые данные |
 | kaggle/survival-rate-of-russian-companies | jocelyndumlao/survival-rate-of-russian-companies | см. страницу |
 | kaggle/rus-stocks-funds | redeugene/rus-stocks-funds (мультипликаторы MOEX) | см. страницу |
 | kaggle/data-from-investor-crowdlending-platform | nikitabelousov1/... | см. страницу |
