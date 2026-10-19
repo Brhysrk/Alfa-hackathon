@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+data/synthetic/training_full.parquet
+calibration/*.log
