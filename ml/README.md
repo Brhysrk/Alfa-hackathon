@@ -6,6 +6,8 @@
 
 | Путь | Назначение |
 |---|---|
+| `scoring/` | **скоркарта**: признаки, биннинг/WoE, обучение, скорер для сервиса — см. [scoring/README.md](scoring/README.md) |
+| `docs/scorecard_research.md` | 13 примеров скоркарт/методик и что из них взято |
 | `generate.py` | генератор синтетических данных (детерминированный, `--n`, `--seed`) |
 | `calibrate_rfsd.py`, `calibrate_fns.py`, `calibrate_sba.py` | калибровка генератора по открытым данным → `calibration/*.json` |
 | `validate_synthetic.py` | проверка качества синтетики → `reports/synthetic_validation.md` |

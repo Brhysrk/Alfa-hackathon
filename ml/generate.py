@@ -446,7 +446,7 @@ PERSONAS = [
          product_id="OBOR", amount=5e6, term_m=18, purpose="пополнение оборотных средств"),
     dict(key="delinquent", title="Просрочки 90+ -> отказ", name="ООО «Гермес Трейд»", segment="ooo_micro", section="G", okved_class=46,
          region_code="77", age_years=5.0, revenue=60e6, z=-1.8, net_margin=0.01, equity_ratio=0.05, current_ratio=0.7, turnover_cv=0.7, thin_file=False,
-         dpd30_count=4, dpd90_count=2, max_dpd=140, current_overdue=True, n_obligations=3, bki_total_balance=14e6, bki_monthly_payment=620e3,
+         dpd30_count=4, dpd90_count=2, max_dpd=140, current_overdue=True, inquiries_30d=3, n_obligations=3, bki_total_balance=14e6, bki_monthly_payment=620e3,
          has_tax_debt=True, tax_debt_amount=650e3, product_id="EXP", amount=3e6, term_m=12, purpose="срочные расходы"),
     dict(key="liquidation", title="Ликвидируется -> стоп-фактор", name="ООО «Старт Ап»", segment="ooo_micro", section="J", okved_class=62,
          region_code="78", age_years=2.1, revenue=22e6, z=-0.5, net_margin=0.03, thin_file=False, dpd30_count=0, dpd90_count=0, max_dpd=0,
@@ -454,7 +454,7 @@ PERSONAS = [
          product_id="EXP", amount=2e6, term_m=12, purpose="срочные расходы"),
     dict(key="young_ip", title="Молодой ИП без КИ -> ручной разбор", name="ИП Иванова Мария Сергеевна", segment="ip_micro", section="I", okved_class=56,
          region_code="23", age_years=0.4, revenue=4.2e6, z=0.0, net_margin=0.12, turnover_cv=0.4, thin_file=True, dpd30_count=0, dpd90_count=0, max_dpd=0,
-         n_obligations=0, bki_total_balance=0, bki_monthly_payment=0, has_tax_debt=False,
+         n_obligations=0, bki_total_balance=0, bki_monthly_payment=0, has_tax_debt=False, inquiries_30d=1,
          product_id="EXP", amount=1.2e6, term_m=12, purpose="реклама и маркетинг"),
     dict(key="taxdebt", title="Налоговая задолженность -> условия / контрпредложение", name="ООО «Эталон Продукт»", segment="ooo_micro", section="C", okved_class=10,
          region_code="61", age_years=6.0, revenue=70e6, z=-0.4, net_margin=0.05, thin_file=False, dpd30_count=1, dpd90_count=0, max_dpd=35,
@@ -470,7 +470,7 @@ PERSONAS = [
          product_id="OVD", amount=4.5e6, term_m=12, purpose="кассовый разрыв"),
     dict(key="shell", title="Массовый адрес + дисквалификация -> отказ", name="ООО «Берег»", segment="ooo_micro", section="G", okved_class=46,
          region_code="77", age_years=0.9, revenue=30e6, z=-1.2, net_margin=0.02, turnover_cv=0.9, thin_file=True, dpd30_count=0, dpd90_count=0,
-         max_dpd=0, n_obligations=0, bki_total_balance=0, bki_monthly_payment=0, mass_address=True, director_disqualified=True,
+         max_dpd=0, n_obligations=0, bki_total_balance=0, bki_monthly_payment=0, mass_address=True, director_disqualified=True, inquiries_30d=2,
          product_id="EXP", amount=2.5e6, term_m=12, purpose="срочные расходы"),
     dict(key="borderline", title="Пограничный -> ручной разбор", name="ООО «Кофеин»", segment="ooo_micro", section="I", okved_class=56,
          region_code="54", age_years=2.5, revenue=28e6, z=-0.1, net_margin=0.04, equity_ratio=0.2, current_ratio=1.0, turnover_cv=0.45, thin_file=False,
@@ -485,7 +485,7 @@ PERSONAS = [
 
 EXT_DEFAULTS = dict(has_tax_debt=False, tax_debt_amount=0.0, has_tax_offence=False, tax_offence_amount=0.0, arbitration_cases=0,
                     arbitration_amount=0.0, in_liquidation=False, bankruptcy_case=False, director_disqualified=False,
-                    mass_address=False, account_suspended=False, inquiries_30d=1, current_overdue=False)
+                    mass_address=False, account_suspended=False, inquiries_30d=0, current_overdue=False)
 
 
 def apply_personas(df, cal):
