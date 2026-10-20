@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Проверка API</title>
+    <style>
+      body { font: 15px/1.5 system-ui, sans-serif; max-width: 860px; margin: 24px auto; padding: 0 16px; }
+      button { font: inherit; padding: 6px 12px; margin: 0 6px 6px 0; cursor: pointer; }
+      pre { background: #f4f4f5; padding: 12px; border-radius: 8px; white-space: pre-wrap; min-height: 200px; }
+      .ok { color: #15803d; } .err { color: #ef3124; }
+    </style>
+  </head>
+  <body>
+    <h1>Проверка слоя API</h1>
+    <p id="mode"></p>
+    <p>Нажми на логин: создастся заявка, отправится, и статусы будут обновляться каждые 2 секунды до решения.</p>
+    <div id="buttons"></div>
+    <pre id="log"></pre>
+
+    <script type="module">
+      import * as api from '/src/api/client.js';
+      import { shouldPoll, statusLabel } from '/src/api/statuses.js';
+
+      const logEl = document.getElementById('log');
+      const log = (text, cls = '') => {
+        const line = document.createElement('div');
+        line.className = cls;
+        line.textContent = `${new Date().toLocaleTimeString()}  ${text}`;
+        logEl.append(line);
+      };
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+      document.getElementById('mode').textContent = api.USE_MOCKS
+        ? 'Режим: МОК (VITE_USE_MOCKS=true), бэкенд не нужен'
+        : `Режим: настоящий бэкенд (${import.meta.env.VITE_API_URL || 'http://localhost:8000'})`;
+
+      const logins = ['romashka', 'retail', 'nodata', 'newbie', 'review', 'bankrupt', 'offline'];
+      for (const name of logins) {
+        const b = document.createElement('button');
+        b.textContent = name;
+        b.onclick = () => run(name);
+        document.getElementById('buttons').append(b);
+      }
+
+      async function run(username) {
+        logEl.innerHTML = '';
+        try {
+          await api.login(username, 'demo');
+          log(`Вошли как ${username}`, 'ok');
+
+          const products = await api.getProducts();
+          log(`Продукты: ${products.map((p) => p.name).join('; ')}`);
+
+          let app = await api.createApplication({
+            inn: '7712345678',
+            product_id: products[0].id,
+            amount: '1500000.00',
+            term_months: 12,
+            purpose: products[0].purposes?.[0] || 'Закупка товара',
+          });
+          log(`Создан черновик ${app.id}, статус: ${statusLabel(app.status)}`);
+
+          try {
+            app = await api.submitApplication(app.id);
+          } catch (e) {
+            if (e.status !== 503) throw e;
+            log(`Ошибка 503: ${e.message}. Повторяем отправку`, 'err');
+            app = await api.submitApplication(app.id);
+          }
+
+          let last = '';
+          while (true) {
+            if (app.status !== last) {
+              log(`Статус: ${app.status} (${statusLabel(app.status)})`);
+              last = app.status;
+            }
+            if (!shouldPoll(app.status)) break;
+            await sleep(2000);
+            app = await api.getApplication(app.id);
+          }
+
+          if (app.status === 'info_requested') {
+            log(`Дозапрос: ${app.info_request.message}. Отвечаем 900000`);
+            app = await api.sendInfo(app.id, { monthly_revenue: '900000' });
+            last = '';
+            while (true) {
+              if (app.status !== last) { log(`Статус: ${app.status} (${statusLabel(app.status)})`); last = app.status; }
+              if (!shouldPoll(app.status)) break;
+              await sleep(2000);
+              app = await api.getApplication(app.id);
+            }
+          }
+
+          const d = app.decision;
+          if (d) {
+            log(`Решение: ${d.outcome}. ${d.approved_amount ? `Сумма ${d.approved_amount}, срок ${d.term_months} мес., ставка ${d.rate}%, платёж ${d.monthly_payment}` : ''}`);
+            log(`Причины: ${d.reasons.join('; ')}`);
+            log(`Что дальше: ${d.next_steps}`);
+          }
+
+          if (app.status === 'approved' || app.status === 'counter_offer') {
+            app = await api.acceptOffer(app.id);
+            log(`Приняли предложение, статус: ${statusLabel(app.status)}`);
+            app = await api.signApplication(app.id, '1234');
+            log(`Подписали кодом 1234, статус: ${statusLabel(app.status)}`, 'ok');
+          }
+          log('Готово, сценарий прошёл до конца', 'ok');
+        } catch (e) {
+          log(`ОШИБКА ${e.status ?? ''}: ${e.message}`, 'err');
+          console.error(e);
+        }
+      }
+    </script>
+  </body>
+</html>
