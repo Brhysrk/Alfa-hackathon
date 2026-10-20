@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: alfa
+      POSTGRES_USER: alfa
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U alfa -d alfa"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      DATABASE_URL: postgresql+psycopg://alfa:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/alfa
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:?Set DEMO_PASSWORD}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
+      ML_SCORING_DIR: /ml/scoring
+      FEATURE_SNAPSHOTS: /integration/feature_snapshots.json
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./ml:/ml:ro
+      - ./integration:/integration:ro
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  postgres_data:
