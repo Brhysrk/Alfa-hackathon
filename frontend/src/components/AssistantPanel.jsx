@@ -28,7 +28,7 @@ export default function AssistantPanel({ title, subtitle, placeholder, suggestio
   }
 
   return (
-    <section className="rounded-3xl bg-white p-6">
+    <section className="rounded-3xl bg-surface p-6">
       <div className="flex items-start gap-3">
         <span className="h-10 w-10 shrink-0 rounded-full bg-alfa-black text-white flex items-center justify-center text-lg">
           ✦
@@ -84,7 +84,7 @@ export default function AssistantPanel({ title, subtitle, placeholder, suggestio
           onChange={(e) => setQuestion(e.target.value)}
           placeholder={placeholder}
           aria-label="Вопрос ассистенту"
-          className="flex-1 min-w-0 rounded-2xl bg-alfa-gray-100 px-4 h-12 outline-none border-2 border-transparent focus:border-alfa-black/80 focus:bg-white transition"
+          className="flex-1 min-w-0 rounded-2xl bg-alfa-gray-100 px-4 h-12 outline-none border-2 border-transparent focus:border-ink/60 focus:bg-surface transition"
         />
         <button
           type="submit"

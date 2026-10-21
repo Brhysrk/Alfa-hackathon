@@ -3,6 +3,9 @@ import { createApplication, submitApplication, fieldErrors, USE_MOCKS } from '..
 
 // Если бэк не прислал лимиты продукта (пока он отдаёт только id и name), берём общие.
 const DEFAULT_LIMITS = { minAmount: 100000, maxAmount: 30000000, minTerm: 3, maxTerm: 60 };
+// Шаблоны цели, если у продукта нет своего списка.
+const DEFAULT_PURPOSES = ['Закупка товара', 'Пополнение оборотных средств', 'Зарплата сотрудникам', 'Покупка оборудования'];
+const PURPOSE_MAX = 500;
 
 // Форма заявки. Создаёт черновик, сразу отправляет его и вызывает onSubmitted(application).
 export default function ApplicationForm({ product, purpose: initialPurpose, onBack, onSubmitted }) {
@@ -34,6 +37,7 @@ export default function ApplicationForm({ product, purpose: initialPurpose, onBa
     }
     if (term < limits.minTerm || term > limits.maxTerm) e.term_months = `Срок от ${limits.minTerm} до ${limits.maxTerm} месяцев`;
     if (!purpose.trim()) e.purpose = 'Укажите, на что нужны деньги';
+    else if (purpose.length > PURPOSE_MAX) e.purpose = `Не больше ${PURPOSE_MAX} символов`;
     if (!agree) e.agree = 'Нужно согласие на проверку данных';
     return e;
   }
@@ -75,10 +79,12 @@ export default function ApplicationForm({ product, purpose: initialPurpose, onBa
   }
 
   // Любое изменение условий после ошибки 503 создаёт новый черновик.
-  function change(setter) {
+  // Ошибка у поля пропадает, как только его начинают исправлять.
+  function change(setter, field) {
     return (value) => {
       setter(value);
       setDraft(null);
+      if (field) setErrors((e) => ({ ...e, [field]: undefined }));
     };
   }
 
@@ -87,7 +93,7 @@ export default function ApplicationForm({ product, purpose: initialPurpose, onBa
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-10">
-      <button onClick={onBack} className="text-alfa-gray-500 hover:text-alfa-black">
+      <button onClick={onBack} className="text-alfa-gray-500 hover:text-ink">
         ← Все продукты
       </button>
       <h1 className="mt-4 text-3xl font-bold">{product.name}</h1>
@@ -98,45 +104,27 @@ export default function ApplicationForm({ product, purpose: initialPurpose, onBa
           <Card title="Условия кредита">
             <AmountField
               value={amount}
-              onChange={change(setAmount)}
+              onChange={change(setAmount, 'amount')}
               min={limits.minAmount}
               max={limits.maxAmount}
               error={errors.amount}
             />
-            <RangeField
-              label="Срок"
+            <TermField
               value={term}
-              onChange={change(setTerm)}
+              onChange={change(setTerm, 'term_months')}
               min={limits.minTerm}
               max={limits.maxTerm}
-              display={formatMonths(term)}
-              minLabel={formatMonths(limits.minTerm)}
-              maxLabel={formatMonths(limits.maxTerm)}
               error={errors.term_months}
             />
-            <div>
-              <span className="text-sm text-alfa-gray-500">На что нужны деньги</span>
-              {purposes.length > 0 ? (
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {purposes.map((p) => (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => change(setPurpose)(p)}
-                      aria-pressed={purpose === p}
-                      className={`rounded-full px-4 h-10 font-medium transition ${
-                        purpose === p ? 'bg-alfa-black text-white' : 'bg-alfa-gray-100 hover:bg-alfa-gray-50'
-                      }`}
-                    >
-                      {p}
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <TextInput value={purpose} onChange={change(setPurpose)} placeholder="Например, закупка товара" />
-              )}
-              <ErrorText>{errors.purpose}</ErrorText>
-            </div>
+          </Card>
+
+          <Card title="На что нужны деньги">
+            <PurposeField
+              value={purpose}
+              onChange={change(setPurpose, 'purpose')}
+              templates={purposes.length ? purposes : DEFAULT_PURPOSES}
+              error={errors.purpose}
+            />
           </Card>
 
           <Card title="Ваша компания">
@@ -144,7 +132,7 @@ export default function ApplicationForm({ product, purpose: initialPurpose, onBa
               <span className="text-sm text-alfa-gray-500">ИНН</span>
               <TextInput
                 value={inn}
-                onChange={(v) => change(setInn)(v.replace(/\D/g, '').slice(0, 12))}
+                onChange={(v) => change(setInn, 'inn')(v.replace(/\D/g, '').slice(0, 12))}
                 inputMode="numeric"
                 placeholder="10 цифр для ООО, 12 для ИП"
                 invalid={!!errors.inn}
@@ -153,8 +141,8 @@ export default function ApplicationForm({ product, purpose: initialPurpose, onBa
               {USE_MOCKS && (
                 <button
                   type="button"
-                  onClick={() => change(setInn)('7701234567')}
-                  className="mt-2 text-sm text-alfa-gray-500 underline hover:text-alfa-black"
+                  onClick={() => change(setInn, 'inn')('7701234567')}
+                  className="mt-2 text-sm text-alfa-gray-500 underline hover:text-ink"
                 >
                   Подставить тестовый ИНН
                 </button>
@@ -168,7 +156,7 @@ export default function ApplicationForm({ product, purpose: initialPurpose, onBa
         </div>
 
         {/* Итог справа, на узком экране под формой */}
-        <aside className="min-w-0 lg:sticky lg:top-6 rounded-3xl bg-white p-6">
+        <aside className="min-w-0 lg:sticky lg:top-6 rounded-3xl bg-surface p-6">
           <h2 className="text-lg font-bold">Ваша заявка</h2>
           <dl className="mt-4 space-y-3">
             <Row label="Сумма" value={formatRub(amount)} />
@@ -187,7 +175,10 @@ export default function ApplicationForm({ product, purpose: initialPurpose, onBa
             <input
               type="checkbox"
               checked={agree}
-              onChange={(e) => setAgree(e.target.checked)}
+              onChange={(e) => {
+                setAgree(e.target.checked);
+                setErrors((er) => ({ ...er, agree: undefined }));
+              }}
               className="mt-1 h-5 w-5 accent-alfa-red"
             />
             <span className="text-sm">Согласен на проверку данных компании и запрос кредитной истории</span>
@@ -215,7 +206,7 @@ export default function ApplicationForm({ product, purpose: initialPurpose, onBa
 
 function Card({ title, children }) {
   return (
-    <section className="rounded-3xl bg-white p-6 space-y-6">
+    <section className="rounded-3xl bg-surface p-6 space-y-6">
       <h2 className="text-lg font-bold">{title}</h2>
       {children}
     </section>
@@ -229,8 +220,8 @@ function AmountField({ value, onChange, min, max, error }) {
     <div>
       <span className="text-sm text-alfa-gray-500">Сумма</span>
       <div
-        className={`mt-1 flex items-center rounded-2xl bg-alfa-gray-100 px-4 h-14 border-2 transition focus-within:bg-white ${
-          error ? 'border-alfa-red' : 'border-transparent focus-within:border-alfa-black/80'
+        className={`mt-1 flex items-center rounded-2xl bg-alfa-gray-100 px-4 h-14 border-2 transition focus-within:bg-surface ${
+          error ? 'border-alfa-red' : 'border-transparent focus-within:border-ink/60'
         }`}
       >
         <input
@@ -259,27 +250,85 @@ function AmountField({ value, onChange, min, max, error }) {
   );
 }
 
-function RangeField({ label, value, onChange, min, max, display, minLabel, maxLabel, error }) {
+// Срок: поле для ввода месяцев и ползунок, как у суммы.
+function TermField({ value, onChange, min, max, error }) {
   return (
     <div>
-      <div className="flex justify-between">
-        <span className="text-sm text-alfa-gray-500">{label}</span>
-        <span className="font-semibold">{display}</span>
+      <span className="text-sm text-alfa-gray-500">Срок</span>
+      <div
+        className={`mt-1 flex items-center rounded-2xl bg-alfa-gray-100 px-4 h-14 border-2 transition focus-within:bg-surface ${
+          error ? 'border-alfa-red' : 'border-transparent focus-within:border-ink/60'
+        }`}
+      >
+        <input
+          inputMode="numeric"
+          aria-label="Срок в месяцах"
+          value={value || ''}
+          onChange={(e) => onChange(Number(e.target.value.replace(/\D/g, '').slice(0, 3)))}
+          className="flex-1 min-w-0 bg-transparent outline-none text-xl font-semibold"
+        />
+        <span className="text-xl font-semibold text-alfa-gray-500">{monthsWord(value)}</span>
       </div>
       <input
         type="range"
         min={min}
         max={max}
         step={1}
-        value={value}
+        value={clamp(value, min, max)}
         onChange={(e) => onChange(Number(e.target.value))}
         className="mt-3 w-full accent-alfa-red"
       />
       <div className="flex justify-between text-sm text-alfa-gray-500">
-        <span>{minLabel}</span>
-        <span>{maxLabel}</span>
+        <span>{formatMonths(min)}</span>
+        <span>{formatMonths(max)}</span>
       </div>
       <ErrorText>{error}</ErrorText>
+    </div>
+  );
+}
+
+// Цель кредита: свободный текст и шаблоны, которые подставляют готовую формулировку.
+function PurposeField({ value, onChange, templates, error }) {
+  const list = templates.filter((t) => t !== 'Другое');
+
+  return (
+    <div>
+      <span className="text-sm text-alfa-gray-500">Выберите шаблон или опишите своими словами</span>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {list.map((t) => {
+          const active = value.trim() === t;
+          return (
+            <button
+              key={t}
+              type="button"
+              onClick={() => onChange(t)}
+              aria-pressed={active}
+              className={`rounded-full px-4 h-10 font-medium transition ${
+                active ? 'bg-alfa-black text-white' : 'bg-alfa-gray-100 hover:bg-alfa-gray-50'
+              }`}
+            >
+              {t}
+            </button>
+          );
+        })}
+      </div>
+      <textarea
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        rows={4}
+        maxLength={PURPOSE_MAX}
+        aria-label="На что нужны деньги"
+        placeholder="Например, закупка партии товара к сезону у нового поставщика"
+        className={`mt-4 w-full resize-y rounded-2xl bg-alfa-gray-100 px-4 py-3 text-lg outline-none border-2 transition focus:bg-surface ${
+          error ? 'border-alfa-red' : 'border-transparent focus:border-ink/60'
+        }`}
+      />
+      <div className="flex justify-between gap-4">
+        <ErrorText>{error}</ErrorText>
+        <span className="mt-1 ml-auto text-sm text-alfa-gray-500">
+          {value.length} / {PURPOSE_MAX}
+        </span>
+      </div>
     </div>
   );
 }
@@ -289,8 +338,8 @@ function TextInput({ value, onChange, invalid, ...props }) {
     <input
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className={`mt-1 w-full rounded-2xl bg-alfa-gray-100 px-4 h-14 text-lg outline-none border-2 transition focus:bg-white ${
-        invalid ? 'border-alfa-red' : 'border-transparent focus:border-alfa-black/80'
+      className={`mt-1 w-full rounded-2xl bg-alfa-gray-100 px-4 h-14 text-lg outline-none border-2 transition focus:bg-surface ${
+        invalid ? 'border-alfa-red' : 'border-transparent focus:border-ink/60'
       }`}
       {...props}
     />
@@ -327,9 +376,13 @@ function formatRub(n) {
 }
 
 function formatMonths(n) {
+  return `${n} ${monthsWord(n)}`;
+}
+
+function monthsWord(n) {
   const mod10 = n % 10;
   const mod100 = n % 100;
-  if (mod10 === 1 && mod100 !== 11) return `${n} месяц`;
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${n} месяца`;
-  return `${n} месяцев`;
+  if (mod10 === 1 && mod100 !== 11) return 'месяц';
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'месяца';
+  return 'месяцев';
 }

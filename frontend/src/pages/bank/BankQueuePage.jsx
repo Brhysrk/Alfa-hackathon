@@ -62,7 +62,7 @@ export default function BankQueuePage({ products = {}, onOpen }) {
               aria-selected={active}
               onClick={() => setTab(t.key)}
               className={`rounded-full px-5 h-11 font-medium transition ${
-                active ? 'bg-alfa-black text-white' : 'bg-white hover:bg-alfa-gray-100'
+                active ? 'bg-alfa-black text-white' : 'bg-surface hover:bg-alfa-gray-100'
               }`}
             >
               {t.label}
@@ -86,7 +86,7 @@ export default function BankQueuePage({ products = {}, onOpen }) {
         </p>
       )}
 
-      <section className="mt-6 rounded-3xl bg-white overflow-hidden">
+      <section className="mt-6 rounded-3xl bg-surface overflow-hidden">
         {items === null ? (
           <div className="p-6 space-y-3">
             {[1, 2, 3].map((i) => (

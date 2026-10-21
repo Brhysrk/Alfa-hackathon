@@ -96,7 +96,7 @@ export default function BankApplicationPage({ id, products = {}, onBack }) {
         {error ? (
           <p role="alert" className="mt-6 text-alfa-red-dark">{error}</p>
         ) : (
-          <div className="mt-6 h-96 rounded-3xl bg-white animate-pulse" />
+          <div className="mt-6 h-96 rounded-3xl bg-surface animate-pulse" />
         )}
       </main>
     );
@@ -279,7 +279,7 @@ function DecisionForm({ app, product, onDecided }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="rounded-3xl bg-white p-6">
+    <form onSubmit={handleSubmit} noValidate className="rounded-3xl bg-surface p-6">
       <h2 className="text-lg font-bold">Решение по заявке</h2>
       <p className="mt-1 text-sm text-alfa-gray-500">Клиент сразу увидит решение и причины в своём кабинете.</p>
 
@@ -377,7 +377,7 @@ function DecisionSummary({ app }) {
   const d = app.decision;
   const byOfficer = app.history?.some((h) => h.comment === 'Решение принял кредитный специалист');
   return (
-    <section className="rounded-3xl bg-white p-6">
+    <section className="rounded-3xl bg-surface p-6">
       <h2 className="text-lg font-bold">Решение</h2>
       {!d ? (
         <p className="mt-2 text-alfa-gray-500">
@@ -426,7 +426,7 @@ function DecisionSummary({ app }) {
 
 function BackButton({ onClick }) {
   return (
-    <button onClick={onClick} className="text-alfa-gray-500 hover:text-alfa-black">
+    <button onClick={onClick} className="text-alfa-gray-500 hover:text-ink">
       ← Очередь заявок
     </button>
   );
@@ -434,7 +434,7 @@ function BackButton({ onClick }) {
 
 function Card({ title, children }) {
   return (
-    <section className="rounded-3xl bg-white p-6">
+    <section className="rounded-3xl bg-surface p-6">
       <h2 className="mb-4 text-lg font-bold">{title}</h2>
       {children}
     </section>
@@ -485,8 +485,8 @@ function NumberField({ label, value, onChange, error, grouped = false, decimal =
           const raw = decimal ? e.target.value.replace(',', '.').replace(/[^\d.]/g, '') : e.target.value.replace(/\D/g, '');
           onChange(decimal ? raw : Number(raw || 0));
         }}
-        className={`mt-1 w-full min-w-0 rounded-xl bg-alfa-gray-100 px-4 h-12 font-semibold outline-none border-2 transition focus:bg-white ${
-          error ? 'border-alfa-red' : 'border-transparent focus:border-alfa-black/80'
+        className={`mt-1 w-full min-w-0 rounded-xl bg-alfa-gray-100 px-4 h-12 font-semibold outline-none border-2 transition focus:bg-surface ${
+          error ? 'border-alfa-red' : 'border-transparent focus:border-ink/60'
         }`}
       />
       {error && <p className="mt-1 text-sm text-alfa-red-dark">{error}</p>}
@@ -502,8 +502,8 @@ function TextArea({ label, value, onChange, rows = 3, error }) {
         value={value}
         onChange={(e) => onChange(e.target.value)}
         rows={rows}
-        className={`mt-1 w-full min-w-0 rounded-xl bg-alfa-gray-100 px-4 py-3 outline-none border-2 transition focus:bg-white resize-y ${
-          error ? 'border-alfa-red' : 'border-transparent focus:border-alfa-black/80'
+        className={`mt-1 w-full min-w-0 rounded-xl bg-alfa-gray-100 px-4 py-3 outline-none border-2 transition focus:bg-surface resize-y ${
+          error ? 'border-alfa-red' : 'border-transparent focus:border-ink/60'
         }`}
       />
       {error && <p className="mt-1 text-sm text-alfa-red-dark">{error}</p>}

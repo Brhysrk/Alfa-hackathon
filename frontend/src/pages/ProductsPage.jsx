@@ -53,7 +53,7 @@ export default function ProductsPage({ onSelect }) {
                 }}
                 aria-pressed={active}
                 className={`rounded-full px-5 h-11 font-medium transition ${
-                  active ? 'bg-alfa-black text-white' : 'bg-white hover:bg-alfa-gray-100'
+                  active ? 'bg-alfa-black text-white' : 'bg-surface hover:bg-alfa-gray-100'
                 }`}
               >
                 {g.label}
@@ -80,7 +80,7 @@ export default function ProductsPage({ onSelect }) {
       </div>
 
       {error && (
-        <div role="alert" className="mt-8 rounded-2xl bg-white p-6 flex flex-wrap items-center justify-between gap-4">
+        <div role="alert" className="mt-8 rounded-2xl bg-surface p-6 flex flex-wrap items-center justify-between gap-4">
           <p className="text-alfa-red-dark">{error}</p>
           <button onClick={load} className="rounded-xl px-5 h-11 font-medium bg-alfa-gray-100 hover:bg-alfa-gray-50">
             Повторить
@@ -91,7 +91,7 @@ export default function ProductsPage({ onSelect }) {
       {!error && (
         <div className="mt-8 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {products === null
-            ? [1, 2, 3].map((i) => <div key={i} className="h-80 rounded-3xl bg-white animate-pulse" />)
+            ? [1, 2, 3].map((i) => <div key={i} className="h-80 rounded-3xl bg-surface animate-pulse" />)
             : sortRecommendedFirst(products, recommendedId).map((product) => (
                 <ProductCard
                   key={product.id}
@@ -117,7 +117,7 @@ function ProductCard({ product, recommended, onSelect }) {
 
   return (
     <article
-      className={`flex flex-col rounded-3xl bg-white p-6 transition ${
+      className={`flex flex-col rounded-3xl bg-surface p-6 transition ${
         recommended ? 'ring-2 ring-alfa-red shadow-[0_8px_32px_rgba(239,49,36,0.15)]' : ''
       }`}
     >

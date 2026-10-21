@@ -64,7 +64,7 @@ export default function ApplicationStatus({ application: initial, productName, o
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-10">
-      <button onClick={onBack} className="text-alfa-gray-500 hover:text-alfa-black">
+      <button onClick={onBack} className="text-alfa-gray-500 hover:text-ink">
         ← Все продукты
       </button>
       <div className="mt-4 flex flex-wrap items-baseline justify-between gap-2">
@@ -79,7 +79,7 @@ export default function ApplicationStatus({ application: initial, productName, o
         <Tracker app={app} polling={polling} />
 
         <div className="space-y-6 min-w-0">
-          <section className="rounded-3xl bg-white p-6">
+          <section className="rounded-3xl bg-surface p-6">
             <p className="text-sm text-alfa-gray-500">Сейчас</p>
             <h2 className="mt-1 text-2xl font-bold">{statusLabel(app.status)}</h2>
             <p className="mt-2 text-lg">{STATUS_HINTS[app.status]}</p>
@@ -115,7 +115,7 @@ function Tracker({ app, polling }) {
   const finishedBad = app.status === 'rejected' || app.status === 'cancelled';
 
   return (
-    <section className="rounded-3xl bg-white p-6 lg:sticky lg:top-6">
+    <section className="rounded-3xl bg-surface p-6 lg:sticky lg:top-6">
       <h2 className="text-lg font-bold">Ход заявки</h2>
       <ol className="mt-5">
         {STEPS.map((step, i) => {
@@ -142,7 +142,7 @@ function Tracker({ app, polling }) {
 
       {app.history?.length > 0 && (
         <details className="mt-6 border-t border-alfa-gray-100 pt-4">
-          <summary className="cursor-pointer text-sm font-medium text-alfa-gray-500 hover:text-alfa-black">
+          <summary className="cursor-pointer text-sm font-medium text-alfa-gray-500 hover:text-ink">
             Подробная история
           </summary>
           <ul className="mt-3 space-y-2 text-sm">
@@ -171,11 +171,11 @@ function StepDot({ done, active, bad, pulse }) {
     return (
       <span className="relative z-10 h-6 w-6 shrink-0 flex items-center justify-center">
         {pulse && <span className="absolute inset-0 rounded-full bg-alfa-red/30 animate-ping" />}
-        <span className={`relative h-6 w-6 rounded-full border-[6px] ${bad ? 'border-alfa-gray-500' : 'border-alfa-red'} bg-white`} />
+        <span className={`relative h-6 w-6 rounded-full border-[6px] ${bad ? 'border-alfa-gray-500' : 'border-alfa-red'} bg-surface`} />
       </span>
     );
   }
-  return <span className="relative z-10 h-6 w-6 shrink-0 rounded-full border-2 border-alfa-gray-100 bg-white" />;
+  return <span className="relative z-10 h-6 w-6 shrink-0 rounded-full border-2 border-alfa-gray-100 bg-surface" />;
 }
 
 // --- Решение и действия клиента ---
@@ -206,7 +206,7 @@ function Outcome({ app, onChange, onBack }) {
       return (
         <Panel>
           <div className="flex items-center gap-4">
-            <span className="h-14 w-14 shrink-0 rounded-full bg-green-100 text-green-700 text-2xl flex items-center justify-center">
+            <span className="h-14 w-14 shrink-0 rounded-full bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300 text-2xl flex items-center justify-center">
               ✓
             </span>
             <div>
@@ -343,8 +343,8 @@ function InfoRequest({ app, onChange }) {
                       : e.target.value;
                 setValues((prev) => ({ ...prev, [f.key]: v }));
               }}
-              className={`mt-1 w-full min-w-0 rounded-2xl bg-alfa-gray-100 px-4 h-14 text-lg outline-none border-2 transition focus:bg-white ${
-                errors[f.key] ? 'border-alfa-red' : 'border-transparent focus:border-alfa-black/80'
+              className={`mt-1 w-full min-w-0 rounded-2xl bg-alfa-gray-100 px-4 h-14 text-lg outline-none border-2 transition focus:bg-surface ${
+                errors[f.key] ? 'border-alfa-red' : 'border-transparent focus:border-ink/60'
               }`}
             />
             {errors[f.key] && <p className="mt-1 text-sm text-alfa-red-dark">{errors[f.key]}</p>}
@@ -396,7 +396,7 @@ function Signing({ app, onChange }) {
           onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
           placeholder="Код из 4 цифр"
           aria-label="Код подтверждения"
-          className="w-48 rounded-2xl bg-alfa-gray-100 px-4 h-14 text-xl tracking-[0.3em] outline-none border-2 border-transparent focus:border-alfa-black/80 focus:bg-white"
+          className="w-48 rounded-2xl bg-alfa-gray-100 px-4 h-14 text-xl tracking-[0.3em] outline-none border-2 border-transparent focus:border-ink/60 focus:bg-surface"
         />
         <button type="submit" disabled={loading} className={primaryButton}>
           {loading ? 'Подписываем…' : 'Подписать'}
@@ -415,7 +415,7 @@ const secondaryButton =
   'rounded-2xl bg-alfa-gray-100 font-semibold px-6 h-14 transition hover:bg-alfa-gray-50 disabled:opacity-60';
 
 function Panel({ children }) {
-  return <section className="rounded-3xl bg-white p-6">{children}</section>;
+  return <section className="rounded-3xl bg-surface p-6">{children}</section>;
 }
 
 function Terms({ decision: d }) {

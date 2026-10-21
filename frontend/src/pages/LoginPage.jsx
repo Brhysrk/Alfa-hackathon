@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { login, USE_MOCKS } from '../api/client';
 import { DEMO_ACCOUNTS } from '../api/mock';
 import AlfaLogo from '../components/AlfaLogo';
+import ThemeToggle from '../components/ThemeToggle';
 
 // Экран входа. После успешного входа вызывает onLogin(username),
 // дальше App.jsx показывает выбор продукта.
@@ -42,7 +43,7 @@ export default function LoginPage({ onLogin }) {
   }
 
   return (
-    <div className="min-h-screen flex bg-alfa-gray-50 text-alfa-black">
+    <div className="min-h-screen flex bg-alfa-gray-50 text-ink">
       {/* Левая красная панель, на узком экране скрыта */}
       <aside className="hidden lg:flex lg:w-[44%] flex-col justify-between bg-alfa-red text-white p-12">
         <AlfaLogo inverted />
@@ -64,13 +65,14 @@ export default function LoginPage({ onLogin }) {
       </aside>
 
       {/* Форма */}
-      <main className="flex-1 min-w-0 flex items-center justify-center px-4 py-10">
+      <main className="relative flex-1 min-w-0 flex items-center justify-center px-4 py-10">
+        <ThemeToggle className="absolute top-4 right-4" />
         <div className="w-full max-w-md">
           <div className="lg:hidden mb-8 flex justify-center">
             <AlfaLogo />
           </div>
 
-          <div className="bg-white rounded-3xl shadow-[0_8px_32px_rgba(11,31,53,0.08)] p-8">
+          <div className="bg-surface rounded-3xl shadow-[0_8px_32px_rgba(11,31,53,0.08)] p-8">
             <h2 className="text-2xl font-bold">Вход в кредитный кабинет</h2>
             <p className="mt-1 text-alfa-gray-500">Для предпринимателей и компаний</p>
 
@@ -92,7 +94,7 @@ export default function LoginPage({ onLogin }) {
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
-                    className="text-sm font-medium text-alfa-gray-500 hover:text-alfa-black"
+                    className="text-sm font-medium text-alfa-gray-500 hover:text-ink"
                   >
                     {showPassword ? 'Скрыть' : 'Показать'}
                   </button>
@@ -126,7 +128,7 @@ function Field({ label, value, onChange, type = 'text', action, ...props }) {
   return (
     <label className="block">
       <span className="text-sm text-alfa-gray-500">{label}</span>
-      <div className="mt-1 flex items-center rounded-2xl bg-alfa-gray-100 px-4 h-14 border-2 border-transparent focus-within:border-alfa-black/80 focus-within:bg-white transition">
+      <div className="mt-1 flex items-center rounded-2xl bg-alfa-gray-100 px-4 h-14 border-2 border-transparent focus-within:border-ink/60 focus-within:bg-surface transition">
         <input
           type={type}
           value={value}
@@ -153,7 +155,7 @@ function DemoAccounts({ onPick, disabled }) {
             type="button"
             disabled={disabled}
             onClick={() => onPick(account)}
-            className="flex items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 text-left transition hover:shadow-[0_4px_16px_rgba(11,31,53,0.1)] disabled:opacity-60"
+            className="flex items-center justify-between gap-3 rounded-2xl bg-surface px-4 py-3 text-left transition hover:shadow-[0_4px_16px_rgba(11,31,53,0.1)] disabled:opacity-60"
           >
             <span>
               <span className="block font-medium">{account.title}</span>
@@ -180,11 +182,11 @@ const OUTCOME_LABELS = {
 };
 
 const OUTCOME_STYLES = {
-  approved: 'bg-green-100 text-green-800',
-  counter_offer: 'bg-amber-100 text-amber-800',
-  info_requested: 'bg-sky-100 text-sky-800',
+  approved: 'bg-green-100 text-green-800 dark:bg-green-500/15 dark:text-green-300',
+  counter_offer: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300',
+  info_requested: 'bg-sky-100 text-sky-800 dark:bg-sky-500/15 dark:text-sky-300',
   rejected: 'bg-alfa-red/10 text-alfa-red-dark',
-  manual_review: 'bg-violet-100 text-violet-800',
+  manual_review: 'bg-violet-100 text-violet-800 dark:bg-violet-500/15 dark:text-violet-300',
   stop_factor: 'bg-alfa-gray-100 text-alfa-gray-500',
   bank: 'bg-alfa-black text-white',
 };

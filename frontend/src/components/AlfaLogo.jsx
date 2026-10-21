@@ -10,7 +10,7 @@ export default function AlfaLogo({ inverted = false }) {
         <span className="text-2xl font-bold leading-none">А</span>
         <span className={`mt-0.5 h-[3px] w-5 rounded ${inverted ? 'bg-alfa-red' : 'bg-white'}`} />
       </div>
-      <span className={`text-xl font-bold ${inverted ? 'text-white' : 'text-alfa-black'}`}>
+      <span className={`text-xl font-bold ${inverted ? 'text-white' : 'text-ink'}`}>
         Кредитный кабинет
       </span>
     </div>
