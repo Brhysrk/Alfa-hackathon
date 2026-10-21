@@ -1,0 +1,524 @@
+import { useEffect, useState } from 'react';
+import {
+  getApplication,
+  sendInfo,
+  acceptOffer,
+  declineOffer,
+  signApplication,
+  fieldErrors,
+} from '../api/client';
+import { STAGES, statusLabel, shouldPoll } from '../api/statuses';
+import AssistantPanel from '../components/AssistantPanel';
+
+const POLL_MS = 2000;
+
+// Шаги трекера. statuses: какие статусы заявки относятся к шагу.
+const STEPS = [
+  { title: 'Заявка отправлена', statuses: ['draft', 'submitted'] },
+  { title: 'Проверка данных', statuses: ['checking'] },
+  { title: 'Сведения о бизнесе', statuses: ['enrichment'] },
+  { title: 'Оценка риска', statuses: ['scoring', 'scored', 'manual_review'] },
+  { title: 'Решение', statuses: ['approved', 'counter_offer', 'info_requested', 'rejected', 'cancelled'] },
+  { title: 'Подписание', statuses: ['signing'] },
+  { title: 'Деньги на счёте', statuses: ['issued'] },
+];
+
+// Что сейчас происходит, человеческим языком.
+const STATUS_HINTS = {
+  draft: 'Заявка сохранена как черновик.',
+  submitted: 'Заявка у нас, начинаем обработку.',
+  checking: 'Проверяем, что все данные на месте.',
+  enrichment: 'Запрашиваем сведения о компании в ЕГРЮЛ/ЕГРИП, налоговой и бюро кредитных историй. Вам ничего делать не нужно.',
+  scoring: 'Оцениваем риск по данным о бизнесе. Обычно это меньше минуты.',
+  scored: 'Оценка риска готова, готовим решение.',
+  manual_review: 'Заявку смотрит кредитный специалист. Решение появится здесь, страницу можно не обновлять.',
+  approved: 'Банк одобрил кредит. Проверьте условия и примите предложение.',
+  counter_offer: 'Банк может выдать кредит на других условиях. Сравните их с вашей заявкой.',
+  info_requested: 'Чтобы принять решение, банку не хватает данных. Заполните их ниже.',
+  rejected: 'К сожалению, сейчас банк не может выдать кредит.',
+  signing: 'Осталось подписать договор.',
+  issued: 'Кредит выдан, деньги поступят на расчётный счёт.',
+  cancelled: 'Вы отказались от предложения. Можно подать новую заявку в любой момент.',
+};
+
+// Экран статуса заявки. Опрашивает сервер, пока заявка в обработке,
+// и показывает решение и следующее действие клиента.
+export default function ApplicationStatus({ application: initial, productName, onBack }) {
+  const [app, setApp] = useState(initial);
+  const [pollError, setPollError] = useState('');
+
+  const polling = shouldPoll(app.status);
+
+  useEffect(() => {
+    if (!polling) return;
+    const timer = setInterval(async () => {
+      try {
+        setApp(await getApplication(app.id));
+        setPollError('');
+      } catch (e) {
+        setPollError(e.message);
+      }
+    }, POLL_MS);
+    return () => clearInterval(timer);
+  }, [polling, app.id]);
+
+  return (
+    <main className="mx-auto max-w-6xl px-4 py-10">
+      <button onClick={onBack} className="text-alfa-gray-500 hover:text-ink">
+        ← Все продукты
+      </button>
+      <div className="mt-4 flex flex-wrap items-baseline justify-between gap-2">
+        <h1 className="text-3xl font-bold">Заявка {app.id}</h1>
+        <span className="text-alfa-gray-500">
+          {productName ? `${productName} · ` : ''}
+          {formatRub(app.amount)} на {formatMonths(app.term_months)}
+        </span>
+      </div>
+
+      <div className="mt-8 grid gap-6 lg:grid-cols-[320px_1fr] items-start">
+        <Tracker app={app} polling={polling} />
+
+        <div className="space-y-6 min-w-0">
+          <section className="rounded-3xl bg-surface p-6">
+            <p className="text-sm text-alfa-gray-500">Сейчас</p>
+            <h2 className="mt-1 text-2xl font-bold">{statusLabel(app.status)}</h2>
+            <p className="mt-2 text-lg">{STATUS_HINTS[app.status]}</p>
+            {pollError && (
+              <p role="alert" className="mt-4 rounded-xl bg-alfa-red/10 px-4 py-3 text-sm text-alfa-red-dark">
+                {pollError}. Пробуем ещё раз…
+              </p>
+            )}
+          </section>
+
+          <Outcome app={app} onChange={setApp} onBack={onBack} />
+
+          {app.decision && (
+            <AssistantPanel
+              key={app.status}
+              title="Остались вопросы по решению?"
+              subtitle="Ассистент объяснит условия и подскажет, что делать дальше"
+              placeholder="Например: почему одобрили меньшую сумму?"
+              suggestions={['Почему такое решение?', 'Как повысить шансы?']}
+              context={{ screen: 'status', application: app }}
+            />
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}
+
+// --- Трекер ---
+
+function Tracker({ app, polling }) {
+  const current = stepIndex(app.status);
+  const finishedBad = app.status === 'rejected' || app.status === 'cancelled';
+
+  return (
+    <section className="rounded-3xl bg-surface p-6 lg:sticky lg:top-6">
+      <h2 className="text-lg font-bold">Ход заявки</h2>
+      <ol className="mt-5">
+        {STEPS.map((step, i) => {
+          const done = i < current || (i === current && !polling && !finishedBad && app.status === 'issued');
+          const active = i === current && !done;
+          const time = stepTime(app.history, step.statuses);
+          const last = i === STEPS.length - 1;
+          return (
+            <li key={step.title} className="relative flex gap-4 pb-6 last:pb-0">
+              {!last && (
+                <span
+                  className={`absolute left-[11px] top-7 bottom-1 w-0.5 ${i < current ? 'bg-alfa-red' : 'bg-alfa-gray-100'}`}
+                />
+              )}
+              <StepDot done={done} active={active} bad={active && finishedBad} pulse={active && polling} />
+              <div className="min-w-0">
+                <p className={`font-medium ${i > current ? 'text-alfa-gray-500' : ''}`}>{step.title}</p>
+                {time && <p className="text-sm text-alfa-gray-500">{formatTime(time)}</p>}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+
+      {app.history?.length > 0 && (
+        <details className="mt-6 border-t border-alfa-gray-100 pt-4">
+          <summary className="cursor-pointer text-sm font-medium text-alfa-gray-500 hover:text-ink">
+            Подробная история
+          </summary>
+          <ul className="mt-3 space-y-2 text-sm">
+            {app.history.map((h, i) => (
+              <li key={i} className="flex gap-3">
+                <span className="shrink-0 text-alfa-gray-500 tabular-nums">{formatTime(h.at)}</span>
+                <span>{h.comment || STAGES[h.status] || statusLabel(h.status)}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  );
+}
+
+function StepDot({ done, active, bad, pulse }) {
+  if (done) {
+    return (
+      <span className="relative z-10 h-6 w-6 shrink-0 rounded-full bg-alfa-red text-white text-xs font-bold flex items-center justify-center">
+        ✓
+      </span>
+    );
+  }
+  if (active) {
+    return (
+      <span className="relative z-10 h-6 w-6 shrink-0 flex items-center justify-center">
+        {pulse && <span className="absolute inset-0 rounded-full bg-alfa-red/30 animate-ping" />}
+        <span className={`relative h-6 w-6 rounded-full border-[6px] ${bad ? 'border-alfa-gray-500' : 'border-alfa-red'} bg-surface`} />
+      </span>
+    );
+  }
+  return <span className="relative z-10 h-6 w-6 shrink-0 rounded-full border-2 border-alfa-gray-100 bg-surface" />;
+}
+
+// --- Решение и действия клиента ---
+
+function Outcome({ app, onChange, onBack }) {
+  const d = app.decision;
+  switch (app.status) {
+    case 'approved':
+      return <Offer app={app} onChange={onChange} title="Условия кредита" />;
+    case 'counter_offer':
+      return <Offer app={app} onChange={onChange} title="Сравните условия" compare />;
+    case 'info_requested':
+      return <InfoRequest app={app} onChange={onChange} />;
+    case 'rejected':
+      return (
+        <Panel>
+          <h2 className="text-xl font-bold">Почему отказ</h2>
+          <Reasons reasons={d?.reasons} />
+          {d?.next_steps && <NextSteps text={d.next_steps} />}
+          <button onClick={onBack} className={secondaryButton + ' mt-6'}>
+            Посмотреть другие продукты
+          </button>
+        </Panel>
+      );
+    case 'signing':
+      return <Signing app={app} onChange={onChange} />;
+    case 'issued':
+      return (
+        <Panel>
+          <div className="flex items-center gap-4">
+            <span className="h-14 w-14 shrink-0 rounded-full bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300 text-2xl flex items-center justify-center">
+              ✓
+            </span>
+            <div>
+              <h2 className="text-xl font-bold">Готово, кредит выдан</h2>
+              <p className="text-alfa-gray-500">Деньги поступят на расчётный счёт в течение дня</p>
+            </div>
+          </div>
+          {d && <Terms decision={d} />}
+          <button onClick={onBack} className={secondaryButton + ' mt-6'}>
+            На главную
+          </button>
+        </Panel>
+      );
+    case 'cancelled':
+      return (
+        <Panel>
+          <button onClick={onBack} className={primaryButton}>
+            Подобрать другой кредит
+          </button>
+        </Panel>
+      );
+    default:
+      // Заявка в обработке: показываем оценку риска, если она уже есть.
+      return app.scoring ? (
+        <Panel>
+          <h2 className="text-lg font-bold">Предварительная оценка</h2>
+          <p className="mt-1 text-alfa-gray-500">Это ещё не решение банка, оно появится следующим шагом.</p>
+          <Reasons reasons={app.scoring.reasons} />
+        </Panel>
+      ) : null;
+  }
+}
+
+function Offer({ app, onChange, title, compare = false }) {
+  const d = app.decision;
+  const [loading, setLoading] = useState(null);
+  const [error, setError] = useState('');
+
+  async function act(kind) {
+    setError('');
+    setLoading(kind);
+    try {
+      onChange(kind === 'accept' ? await acceptOffer(app.id) : await declineOffer(app.id));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setLoading(null);
+    }
+  }
+
+  if (!d) return null;
+  return (
+    <Panel>
+      <h2 className="text-xl font-bold">{title}</h2>
+
+      {compare ? (
+        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+          <TermsBox label="Вы просили" amount={app.amount} term={app.term_months} muted />
+          <TermsBox
+            label="Мы предлагаем"
+            amount={d.approved_amount}
+            term={d.term_months}
+            rate={d.rate}
+            payment={d.monthly_payment}
+          />
+        </div>
+      ) : (
+        <Terms decision={d} />
+      )}
+
+      <h3 className="mt-6 font-semibold">Почему такое решение</h3>
+      <Reasons reasons={d.reasons} />
+      {d.next_steps && <NextSteps text={d.next_steps} />}
+
+      {error && <ErrorBox>{error}</ErrorBox>}
+      <div className="mt-6 flex flex-wrap gap-3">
+        <button onClick={() => act('accept')} disabled={!!loading} className={primaryButton}>
+          {loading === 'accept' ? 'Принимаем…' : 'Принять и перейти к подписанию'}
+        </button>
+        <button onClick={() => act('decline')} disabled={!!loading} className={secondaryButton}>
+          {loading === 'decline' ? 'Отказываемся…' : 'Отказаться'}
+        </button>
+      </div>
+    </Panel>
+  );
+}
+
+function InfoRequest({ app, onChange }) {
+  const request = app.info_request;
+  const [values, setValues] = useState({});
+  const [errors, setErrors] = useState({});
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setError('');
+    setErrors({});
+    setLoading(true);
+    try {
+      onChange(await sendInfo(app.id, values));
+    } catch (e) {
+      if (e.status === 422) setErrors(fieldErrors(e));
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (!request) return null;
+  return (
+    <Panel>
+      <h2 className="text-xl font-bold">Заполните данные</h2>
+      <p className="mt-2">{request.message}</p>
+      {app.decision?.next_steps && <NextSteps text={app.decision.next_steps} />}
+
+      <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-4">
+        {request.fields.map((f) => (
+          <label key={f.key} className="block">
+            <span className="text-sm text-alfa-gray-500">
+              {f.label}
+              {f.required && ' *'}
+            </span>
+            <input
+              type={f.type === 'file' ? 'file' : 'text'}
+              inputMode={f.type === 'number' ? 'numeric' : undefined}
+              value={f.type === 'file' ? undefined : formatInput(values[f.key], f.type)}
+              onChange={(e) => {
+                const v =
+                  f.type === 'file'
+                    ? e.target.files?.[0]?.name ?? '' // в MVP отправляем только имя файла
+                    : f.type === 'number'
+                      ? e.target.value.replace(/\D/g, '')
+                      : e.target.value;
+                setValues((prev) => ({ ...prev, [f.key]: v }));
+              }}
+              className={`mt-1 w-full min-w-0 rounded-2xl bg-alfa-gray-100 px-4 h-14 text-lg outline-none border-2 transition focus:bg-surface ${
+                errors[f.key] ? 'border-alfa-red' : 'border-transparent focus:border-ink/60'
+              }`}
+            />
+            {errors[f.key] && <p className="mt-1 text-sm text-alfa-red-dark">{errors[f.key]}</p>}
+          </label>
+        ))}
+        {error && <ErrorBox>{error}</ErrorBox>}
+        <button type="submit" disabled={loading} className={primaryButton}>
+          {loading ? 'Отправляем…' : 'Отправить данные'}
+        </button>
+      </form>
+    </Panel>
+  );
+}
+
+// Подписание имитируется: код показываем прямо на экране, внешние СМС кейс запрещает.
+function Signing({ app, onChange }) {
+  const [code, setCode] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [demoCode] = useState(() => String(Math.floor(1000 + Math.random() * 9000)));
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setError('');
+    setLoading(true);
+    try {
+      onChange(await signApplication(app.id, code));
+    } catch (e) {
+      setError(fieldErrors(e).code || e.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <Panel>
+      <h2 className="text-xl font-bold">Подписание договора</h2>
+      {app.decision && <Terms decision={app.decision} />}
+
+      <div className="mt-6 rounded-2xl bg-alfa-gray-50 p-4">
+        <p className="text-sm text-alfa-gray-500">Код подтверждения (демо, вместо СМС)</p>
+        <p className="mt-1 text-2xl font-bold tracking-[0.3em]">{demoCode}</p>
+      </div>
+
+      <form onSubmit={handleSubmit} noValidate className="mt-4 flex flex-wrap gap-3 items-start">
+        <input
+          inputMode="numeric"
+          value={code}
+          onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
+          placeholder="Код из 4 цифр"
+          aria-label="Код подтверждения"
+          className="w-48 rounded-2xl bg-alfa-gray-100 px-4 h-14 text-xl tracking-[0.3em] outline-none border-2 border-transparent focus:border-ink/60 focus:bg-surface"
+        />
+        <button type="submit" disabled={loading} className={primaryButton}>
+          {loading ? 'Подписываем…' : 'Подписать'}
+        </button>
+      </form>
+      {error && <ErrorBox>{error}</ErrorBox>}
+    </Panel>
+  );
+}
+
+// --- Мелкие компоненты ---
+
+const primaryButton =
+  'rounded-2xl bg-alfa-red text-white font-semibold px-6 h-14 transition hover:bg-alfa-red-dark disabled:opacity-60 disabled:cursor-wait';
+const secondaryButton =
+  'rounded-2xl bg-alfa-gray-100 font-semibold px-6 h-14 transition hover:bg-alfa-gray-50 disabled:opacity-60';
+
+function Panel({ children }) {
+  return <section className="rounded-3xl bg-surface p-6">{children}</section>;
+}
+
+function Terms({ decision: d }) {
+  return (
+    <dl className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
+      <Big label="Сумма" value={formatRub(d.approved_amount)} />
+      <Big label="Срок" value={formatMonths(d.term_months)} />
+      <Big label="Ставка" value={d.rate != null ? `${formatRate(d.rate)} %` : '—'} />
+      <Big label="Платёж в месяц" value={formatRub(d.monthly_payment)} />
+    </dl>
+  );
+}
+
+function TermsBox({ label, amount, term, rate, payment, muted = false }) {
+  return (
+    <div className={`rounded-2xl p-4 ${muted ? 'bg-alfa-gray-50' : 'bg-alfa-red/5 ring-2 ring-alfa-red'}`}>
+      <p className="text-sm text-alfa-gray-500">{label}</p>
+      <p className="mt-1 text-2xl font-bold">{formatRub(amount)}</p>
+      <p className="mt-1">на {formatMonths(term)}</p>
+      {rate != null && <p className="mt-3 text-sm">Ставка {formatRate(rate)} %</p>}
+      {payment != null && <p className="text-sm">Платёж {formatRub(payment)} в месяц</p>}
+    </div>
+  );
+}
+
+function Big({ label, value }) {
+  return (
+    <div>
+      <dt className="text-sm text-alfa-gray-500">{label}</dt>
+      <dd className="mt-1 text-xl font-bold">{value}</dd>
+    </div>
+  );
+}
+
+function Reasons({ reasons }) {
+  if (!reasons?.length) return null;
+  return (
+    <ul className="mt-3 space-y-2">
+      {reasons.map((r) => (
+        <li key={r} className="flex gap-3">
+          <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-alfa-red" />
+          <span>{r}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function NextSteps({ text }) {
+  return (
+    <p className="mt-4 rounded-2xl bg-alfa-gray-50 p-4">
+      <span className="font-semibold">Что дальше: </span>
+      {text}
+    </p>
+  );
+}
+
+function ErrorBox({ children }) {
+  return (
+    <p role="alert" className="mt-4 rounded-xl bg-alfa-red/10 px-4 py-3 text-sm text-alfa-red-dark">
+      {children}
+    </p>
+  );
+}
+
+// --- Вспомогательное ---
+
+function stepIndex(status) {
+  const i = STEPS.findIndex((s) => s.statuses.includes(status));
+  return i === -1 ? 0 : i;
+}
+
+// Время шага: последняя запись истории с одним из статусов шага.
+function stepTime(history = [], statuses) {
+  for (let i = history.length - 1; i >= 0; i--) {
+    if (statuses.includes(history[i].status)) return history[i].at;
+  }
+  return null;
+}
+
+function formatTime(iso) {
+  return new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function formatRub(value) {
+  if (value == null) return '—';
+  return `${Math.round(Number(value)).toLocaleString('ru-RU')} ₽`;
+}
+
+function formatRate(rate) {
+  return Number(rate).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+}
+
+function formatInput(value, type) {
+  if (value == null || value === '') return '';
+  return type === 'number' ? Number(value).toLocaleString('ru-RU') : value;
+}
+
+function formatMonths(n) {
+  if (n == null) return '—';
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return `${n} месяц`;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${n} месяца`;
+  return `${n} месяцев`;
+}

@@ -1,1 +1,34 @@
-button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #8ab3ef;outline-offset:2px}
+@import "tailwindcss";
+
+/* Класс dark на <html> включает тёмную тему, а с ним и варианты dark:… */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Цвета в стиле Альфа-Банка. Используются как bg-alfa-red, text-alfa-gray-500 и т.д.
+   surface это фон карточек, ink это основной цвет текста. */
+@theme {
+  --color-alfa-red: #ef3124;
+  --color-alfa-red-dark: #d11d12;
+  --color-alfa-black: #0b1f35;
+  --color-alfa-gray-50: #f3f4f5;
+  --color-alfa-gray-100: #ebecef;
+  --color-alfa-gray-500: #6d7986;
+  --color-surface: #ffffff;
+  --color-ink: #0b1f35;
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+}
+
+/* Тёмная тема: те же имена цветов, другие значения, поэтому компоненты менять не нужно. */
+.dark {
+  color-scheme: dark;
+  --color-alfa-red-dark: #ff6f61;
+  --color-alfa-black: #5b7590;
+  --color-alfa-gray-50: #0d141c;
+  --color-alfa-gray-100: #233040;
+  --color-alfa-gray-500: #97a3b0;
+  --color-surface: #17212c;
+  --color-ink: #e7ecf1;
+}
+
+body {
+  @apply font-sans antialiased bg-alfa-gray-50 text-ink;
+}
