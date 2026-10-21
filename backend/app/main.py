@@ -10,8 +10,9 @@ from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import sessionmaker, Session
 from .config import Settings
 from .models import Base, Application, Event, ScoringResult, ApplicationInfo, Evaluation
-from .schemas import ApplicationCreate, ApplicationPatch, Login, ApplicationOut, AdditionalInfo, Sign, valid_inn
-from .auth import USERS, issue_token, verify_token
+from .schemas import ApplicationCreate, ApplicationPatch, Login, LoginOut, ApplicationOut, AdditionalInfo, Sign, valid_inn
+from .auth import USERS, issue_token, verify_token, role_for
+from .bank import install_bank_routes
 from .scoring import ScorecardAdapter, ScoringUnavailable, CompanyData, CompanyNotFound
 from .catalog import Catalog
 from .decisions import DecisionEngine
@@ -37,7 +38,7 @@ def create_app(settings=None, scorer=None):
         yield
         engine.dispose()
 
-    app = FastAPI(title="Alfa Hackathon Backend", version="0.3.0", lifespan=lifespan)
+    app = FastAPI(title="Alfa Hackathon Backend", version="0.4.0", lifespan=lifespan)
     app.state.engine = engine
     app.add_middleware(CORSMiddleware, allow_origins=[settings.cors_origin],
                        allow_methods=["GET", "POST", "PATCH"], allow_headers=["Authorization", "Content-Type"])
@@ -47,10 +48,20 @@ def create_app(settings=None, scorer=None):
         with sessions() as session:
             yield session
 
-    def owner(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)):
+    def identity(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)):
         if credentials is None:
             raise HTTPException(401, "Bearer token required", headers={"WWW-Authenticate": "Bearer"})
         return verify_token(credentials.credentials, settings.secret_key)
+
+    def owner(username: str = Depends(identity)):
+        if role_for(username) != "client":
+            raise HTTPException(403, "Client role required")
+        return username
+
+    def employee(username: str = Depends(identity)):
+        if role_for(username) != "bank":
+            raise HTTPException(403, "Bank role required")
+        return username
 
     def get_application(session, application_id, owner_id, lock=False):
         query = select(Application).where(Application.id == application_id, Application.owner_id == owner_id)
@@ -122,11 +133,12 @@ def create_app(settings=None, scorer=None):
         session.execute(text("SELECT 1"))
         return {"status": "ok", "database": "ok"}
 
-    @app.post("/auth/login")
+    @app.post("/auth/login", response_model=LoginOut)
     def login(data: Login):
         if data.username not in USERS or not hmac.compare_digest(data.password.encode(), settings.demo_password.encode()):
             raise HTTPException(401, "Invalid credentials")
-        return {"access_token": issue_token(data.username, settings.secret_key), "token_type": "bearer", "expires_in": 3600}
+        return {"access_token": issue_token(data.username, settings.secret_key), "token_type": "bearer",
+                "expires_in": 3600, "role": role_for(data.username)}
 
     @app.get("/products")
     def products():
@@ -243,4 +255,6 @@ def create_app(settings=None, scorer=None):
             raise HTTPException(422, "Неверный демонстрационный код")
         return transition(session, item, "issued", {"signing"})
 
+    install_bank_routes(app, db=db, employee=employee, catalog=catalog, companies=companies,
+                        decisions=decisions, scoring=scoring, view=view, latest=latest, utc=utc)
     return app

@@ -6,7 +6,13 @@ import time
 from fastapi import HTTPException
 
 # Only synthetic demo identities. This is not production registration.
-USERS = {f"demo{i:02}@alfa-demo.test" for i in range(1, 13)}
+CLIENT_USERS = {f"demo{i:02}@alfa-demo.test" for i in range(1, 13)}
+BANK_USERS = {"manager01@alfa-demo.test", "manager02@alfa-demo.test"}
+USERS = CLIENT_USERS | BANK_USERS
+
+
+def role_for(username):
+    return "bank" if username in BANK_USERS else "client"
 
 
 def issue_token(username, secret):

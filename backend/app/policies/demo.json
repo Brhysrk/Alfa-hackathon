@@ -5,6 +5,8 @@
   "revenue_gap_max": 0.5,
   "approved_grades": ["A", "B", "C"],
   "review_grades": ["D", "E"],
+  "manual_review_version": "manual-0.4.0",
+  "manual_approved_grades": ["A", "B", "C", "D", "E"],
   "hard_stop_factors": ["in_liquidation", "bankruptcy_case", "director_disqualified"],
   "review_factors": ["mass_address", "account_suspended"],
   "reject_dpd90": true,

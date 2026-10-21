@@ -12,6 +12,27 @@ class DecisionEngine:
         if not 0 < self.policy["pti_cap"] < 1:
             raise ValueError("Invalid PTI policy")
 
+    def validate_manual_offer(self, application, features, result):
+        """Employees can resolve review flags, but cannot bypass demo risk limits."""
+        p, f = self.policy, features
+        product = self.catalog.get(application.product_id)
+        if any(f[key] for key in p["hard_stop_factors"]):
+            raise ValueError("Стоп-факторы запрещают одобрение")
+        if (p["reject_dpd90"] and f["dpd90_count"] > 0) or (p["reject_current_overdue"] and f["current_overdue"]):
+            raise ValueError("Просрочка запрещает одобрение")
+        if (not f["has_bank_statement"] or (f["legal_form"] == "ООО" and not f["has_financial_statements"])
+                or (f["declared_revenue_gap"] is not None and f["declared_revenue_gap"] > p["revenue_gap_max"])):
+            raise ValueError("Сначала запросите недостающие или уточнённые данные")
+        if f["business_age_years"] * 12 < product["min_business_age_months"]:
+            raise ValueError("Возраст бизнеса ниже минимума продукта")
+        if f["monthly_revenue"] * 12 < float(product["min_annual_revenue"]):
+            raise ValueError("Оборот ниже минимума продукта")
+        if result["grade"] not in p["manual_approved_grades"]:
+            raise ValueError("Грейд риска запрещает одобрение")
+        available = Decimal(str(p["pti_cap"])) * Decimal(str(f["monthly_revenue"])) - Decimal(str(f["bki_monthly_payment"]))
+        if Decimal(f["new_payment"]) > available:
+            raise ValueError("Платёж превышает допустимую нагрузку; уменьшите сумму или измените срок")
+
     def decide(self, application, features, result, scorer):
         p, f = self.policy, features
         product = self.catalog.get(application.product_id)

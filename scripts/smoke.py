@@ -22,7 +22,7 @@ def call(path, method='GET', body=None, expected=200):
             status, payload = response.status, json.load(response)
     except HTTPError as exc:
         status, payload = exc.code, json.load(exc)
-    assert status == expected, (path, status, payload)
+    assert status in (expected if isinstance(expected, tuple) else (expected,)), (path, status, payload)
     return payload
 
 
@@ -66,7 +66,37 @@ for persona, expected in [('greedy','counter_offer'),('nodocs','info_requested')
         updated = call(item_url+'/info','POST',{'has_bank_statement':True,'has_financial_statements':True})
         assert updated['status'] != 'info_requested'
 call(url+'/info','POST',{},expected=409)
-print('Smoke passed: issued, counter_offer, info_requested, rejected, idempotency.')
+
+manual = application('borderline')
+manual_url = '/applications/' + manual['id']
+assert call(manual_url+'/submit','POST')['status'] == 'manual_review'
+call('/bank/applications', expected=403)
+client_token = token
+bank_auth = call('/auth/login','POST',{'username':'manager01@alfa-demo.test','password':password})
+assert bank_auth['role'] == 'bank'
+token = bank_auth['access_token']
+call('/applications', expected=403)
+assert any(a['id']==manual['id'] for a in call('/bank/applications?status=manual_review&limit=100'))
+assert call('/bank'+manual_url)['client']['inn'] == manual['inn']
+body = {'outcome':'counter_offer','approved_amount':'2000000.00','term_months':24,'rate':20,
+        'reasons':['Условия проверены сотрудником'], 'comment':'Внутренняя проверка для HTTP-сценария'}
+bank_path = '/bank'+manual_url+'/decision'
+if os.environ.get('CHECK_CONCURRENCY') == '1':
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        decisions = list(pool.map(lambda _: call(bank_path,'POST',body,expected=(200,409)), range(2)))
+    assert sum(d.get('status')=='counter_offer' for d in decisions)==1
+    assert sum(d.get('detail')=='Only manual_review applications can be decided' for d in decisions)==1
+else:
+    call(bank_path,'POST',body)
+call(bank_path,'POST',body,expected=409)
+assert call('/bank'+manual_url)['reviews'][0]['comment'] == body['comment']
+token = client_token
+public = call(manual_url)
+assert public['decision']['approved_amount']=='2000000.00'
+assert body['comment'] not in json.dumps(public,ensure_ascii=False)
+assert call(manual_url+'/accept','POST')['status']=='signing'
+assert call(manual_url+'/sign','POST',{'code':'1234'})['status']=='issued'
+print('Smoke passed: client lifecycle, bank review to issued, role isolation, private audit, repeated actions.')
 if len(sys.argv)>1:
     from pathlib import Path
     Path(sys.argv[1]).write_text(ideal['id'])

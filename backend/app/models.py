@@ -59,3 +59,14 @@ class Evaluation(Base):
     decision: Mapped[dict] = mapped_column(JSON)
     provided_info: Mapped[dict] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class BankReview(Base):
+    __tablename__ = "bank_reviews"
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    application_id: Mapped[str] = mapped_column(ForeignKey("applications.id"), index=True)
+    evaluation_id: Mapped[int] = mapped_column(ForeignKey("application_evaluations.id"), unique=True)
+    employee_id: Mapped[str] = mapped_column(String(80))
+    comment: Mapped[str] = mapped_column(String(2000))
+    outcome: Mapped[str] = mapped_column(String(20))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

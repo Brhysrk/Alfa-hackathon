@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from typing import Annotated, Literal
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 Amount = Annotated[Decimal, Field(gt=0, le=100_000_000, max_digits=16, decimal_places=2)]
 
@@ -47,8 +47,16 @@ class ApplicationPatch(BaseModel):
 
 
 class Login(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     username: str
     password: str
+
+
+class LoginOut(BaseModel):
+    access_token: str
+    token_type: Literal["bearer"]
+    expires_in: int
+    role: Literal["client", "bank"]
 
 
 class EventOut(BaseModel):
@@ -84,3 +92,85 @@ class AdditionalInfo(BaseModel):
 class Sign(BaseModel):
     model_config = ConfigDict(extra="forbid")
     code: str = Field(min_length=4, max_length=4)
+
+
+Text = Annotated[str, Field(min_length=1, max_length=500)]
+
+
+class InfoField(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    key: Literal["has_bank_statement", "has_financial_statements", "declared_revenue"]
+    label: Text
+    type: Literal["boolean", "number"]
+    required: Literal[True] = True
+
+    @model_validator(mode="after")
+    def matching_type(self):
+        expected = "number" if self.key == "declared_revenue" else "boolean"
+        if self.type != expected:
+            raise ValueError("Тип поля не соответствует ключу дозапроса")
+        return self
+
+
+class InfoRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    message: Text
+    fields: list[InfoField] = Field(min_length=1, max_length=3)
+
+    @model_validator(mode="after")
+    def unique_fields(self):
+        if len({f.key for f in self.fields}) != len(self.fields):
+            raise ValueError("Ключи дозапроса не должны повторяться")
+        return self
+
+
+class BankDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    outcome: Literal["approved", "counter_offer", "info_requested", "rejected"]
+    reasons: list[Text] = Field(min_length=1, max_length=10)
+    comment: str = Field(min_length=1, max_length=2000)
+    next_steps: Text | None = None
+    approved_amount: Amount | None = None
+    term_months: int | None = Field(default=None, strict=True, ge=1, le=120)
+    rate: Annotated[Decimal, Field(gt=0, le=100, decimal_places=4)] | None = None
+    info_request: InfoRequest | None = None
+
+    @model_validator(mode="after")
+    def outcome_fields(self):
+        terms = (self.approved_amount, self.term_months, self.rate)
+        if self.outcome in ("approved", "counter_offer"):
+            if any(v is None for v in terms) or self.info_request is not None:
+                raise ValueError("Предложение требует сумму, срок и ставку, без дозапроса")
+        elif any(v is not None for v in terms):
+            raise ValueError("Условия кредита допустимы только для предложения")
+        if (self.outcome == "info_requested") != (self.info_request is not None):
+            raise ValueError("info_request обязателен только при info_requested")
+        return self
+
+
+class BankQueueItem(BaseModel):
+    id: str
+    client_name: str
+    inn: str
+    product_id: str
+    amount: str
+    term_months: int
+    status: str
+    grade: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class BankReviewOut(BaseModel):
+    employee_id: str
+    comment: str
+    outcome: str
+    evaluation_id: int
+    created_at: datetime
+
+
+class BankApplicationOut(ApplicationOut):
+    updated_at: datetime
+    client: dict
+    enrichment: dict
+    reviews: list[BankReviewOut]

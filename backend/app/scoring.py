@@ -3,7 +3,7 @@ import json
 import math
 from pathlib import Path
 from threading import RLock
-from .catalog import annuity
+from .catalog import annuity, money
 
 FEATURES = {"account_margin", "turnover_cv", "tax_debt_amount", "dpd30_count",
             "business_age_years", "pti", "arbitration_cases", "log_revenue_12m",
@@ -40,7 +40,7 @@ class CompanyData:
                          "checks": "external_checks", "turnover": "account_turnover_monthly",
                          "applications": "applications"}
                 self._tables = {k: pd.read_csv(Path(self.settings.data_dir) / f"{v}.csv",
-                                dtype={"inn": str, "applicant_inn_input": str}) for k, v in names.items()}
+                                dtype={"inn": str, "applicant_inn_input": str, "okved": str}) for k, v in names.items()}
             return self._tables
 
     def company(self, inn):
@@ -63,6 +63,23 @@ class CompanyData:
             output.append({**record, "product_id": str(row.product_id), "amount": f"{row.amount:.2f}",
                            "term_months": int(row.term_m), "purpose": str(row.purpose)})
         return output
+
+    def bank_card(self, inn):
+        sub = self.subset(inn)
+        if any(len(sub[k]) != 1 for k in ("companies", "financials", "bki", "checks")):
+            raise ValueError("Incomplete company data")
+        c, f, b, checks = (sub[k].iloc[0] for k in ("companies", "financials", "bki", "checks"))
+        return {
+            "client": {"name": str(c["name"]), "inn": inn, "type": "OOO" if c.legal_form == "ООО" else "IP"},
+            "enrichment": {
+                "egrul": {"status": str(c.status), "registered_at": str(c.reg_date), "okved": str(c.okved),
+                          "region": str(c.region), "liquidation": bool(checks.in_liquidation)},
+                "fns": {"revenue_last_year": money(f.revenue), "tax_debt": money(checks.tax_debt_amount),
+                        "employees": int(c.employees)},
+                "bki": {"active_loans": int(b.n_obligations), "overdue_days_max": int(b.max_dpd),
+                        "requests_30d": int(b.inquiries_30d)},
+            },
+        }
 
 
 class ScorecardAdapter:
@@ -97,7 +114,7 @@ class ScorecardAdapter:
             has_financials = info.get("has_financial_statements", bool(baseline.has_financial_statements))
             if "declared_revenue" in info:
                 sub["financials"].loc[:, "declared_revenue"] = float(info["declared_revenue"])
-            rate = self.catalog.rate(application.product_id)
+            rate = getattr(application, "annual_rate", self.catalog.rate(application.product_id))
             payment = annuity(application.amount, rate, application.term_months)
             sub["applications"] = pd.DataFrame([{
                 "application_id": application.id, "inn": application.inn, "applicant_inn_input": application.inn,
