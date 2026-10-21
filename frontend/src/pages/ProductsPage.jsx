@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getProducts } from '../api/client';
+import AssistantPanel from '../components/AssistantPanel';
 
 // Цели клиента. Выбор цели подсвечивает подходящий продукт как «Рекомендуем»
 // и передаёт цель в форму заявки, если она есть в product.purposes.
@@ -16,6 +17,8 @@ export default function ProductsPage({ onSelect }) {
   const [products, setProducts] = useState(null);
   const [error, setError] = useState('');
   const [goal, setGoal] = useState(null);
+  // Продукт, который посоветовал ассистент.
+  const [aiProductId, setAiProductId] = useState(null);
 
   function load() {
     setError('');
@@ -27,7 +30,7 @@ export default function ProductsPage({ onSelect }) {
 
   useEffect(load, []);
 
-  const recommendedId = goal?.productId;
+  const recommendedId = goal?.productId ?? aiProductId;
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-10">
@@ -44,7 +47,10 @@ export default function ProductsPage({ onSelect }) {
             return (
               <button
                 key={g.key}
-                onClick={() => setGoal(active ? null : g)}
+                onClick={() => {
+                  setGoal(active ? null : g);
+                  setAiProductId(null);
+                }}
                 aria-pressed={active}
                 className={`rounded-full px-5 h-11 font-medium transition ${
                   active ? 'bg-alfa-black text-white' : 'bg-white hover:bg-alfa-gray-100'
@@ -56,6 +62,22 @@ export default function ProductsPage({ onSelect }) {
           })}
         </div>
       </section>
+
+      <div className="mt-6">
+        <AssistantPanel
+          title="Не знаете, что выбрать? Спросите ассистента"
+          subtitle="Опишите задачу своими словами, и ассистент подскажет подходящий кредит"
+          placeholder="Например: нужно 2 млн на закупку товара к сезону"
+          suggestions={['Хочу купить оборудование', 'Нужны деньги срочно', 'Чем отличаются продукты?']}
+          context={{ screen: 'products', products }}
+          onAnswer={(answer) => {
+            if (answer.product_id) {
+              setAiProductId(answer.product_id);
+              setGoal(null);
+            }
+          }}
+        />
+      </div>
 
       {error && (
         <div role="alert" className="mt-8 rounded-2xl bg-white p-6 flex flex-wrap items-center justify-between gap-4">

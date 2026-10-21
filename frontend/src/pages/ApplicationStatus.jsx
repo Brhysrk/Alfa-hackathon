@@ -8,6 +8,7 @@ import {
   fieldErrors,
 } from '../api/client';
 import { STAGES, statusLabel, shouldPoll } from '../api/statuses';
+import AssistantPanel from '../components/AssistantPanel';
 
 const POLL_MS = 2000;
 
@@ -90,6 +91,17 @@ export default function ApplicationStatus({ application: initial, productName, o
           </section>
 
           <Outcome app={app} onChange={setApp} onBack={onBack} />
+
+          {app.decision && (
+            <AssistantPanel
+              key={app.status}
+              title="Остались вопросы по решению?"
+              subtitle="Ассистент объяснит условия и подскажет, что делать дальше"
+              placeholder="Например: почему одобрили меньшую сумму?"
+              suggestions={['Почему такое решение?', 'Как повысить шансы?']}
+              context={{ screen: 'status', application: app }}
+            />
+          )}
         </div>
       </div>
     </main>
