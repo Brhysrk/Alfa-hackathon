@@ -174,3 +174,25 @@ class BankApplicationOut(ApplicationOut):
     client: dict
     enrichment: dict
     reviews: list[BankReviewOut]
+class AssistantMessage(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=1000)
+
+
+class AssistantRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    messages: list[AssistantMessage] = Field(default_factory=list, max_length=20)
+
+    @field_validator("messages")
+    @classmethod
+    def ends_with_question(cls, v):
+        if v and v[-1].role != "user":
+            raise ValueError("Последнее сообщение должно быть вопросом клиента")
+        return v
+
+
+class AssistantOut(BaseModel):
+    answer: str
+    source: Literal["llm", "fallback", "guard"]
+    suggestions: list[str]

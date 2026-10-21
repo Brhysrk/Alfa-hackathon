@@ -15,6 +15,10 @@ class Settings:
     cors_origin: str = "http://localhost:5173"
     demo_date: str = "2026-10-19"
     policy_path: str = str(Path(__file__).parent / "policies/demo.json")
+    llm_base_url: str = ""
+    llm_api_key: str = ""
+    llm_model: str = ""
+    llm_timeout: float = 60.0
 
     @classmethod
     def from_env(cls):
@@ -28,4 +32,8 @@ class Settings:
                    data_dir=os.environ.get("DATA_DIR", cls.data_dir),
                    cors_origin=os.environ.get("CORS_ORIGIN", cls.cors_origin),
                    demo_date=os.environ.get("DEMO_DATE", cls.demo_date),
-                   policy_path=os.environ.get("POLICY_PATH", cls.policy_path))
+                   policy_path=os.environ.get("POLICY_PATH", cls.policy_path),
+                   llm_base_url=os.environ.get("LLM_BASE_URL", ""),
+                   llm_api_key=os.environ.get("LLM_API_KEY", ""),
+                   llm_model=os.environ.get("LLM_MODEL", ""),
+                   llm_timeout=float(os.environ.get("LLM_TIMEOUT") or cls.llm_timeout))

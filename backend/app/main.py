@@ -10,24 +10,28 @@ from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import sessionmaker, Session
 from .config import Settings
 from .models import Base, Application, Event, ScoringResult, ApplicationInfo, Evaluation
-from .schemas import ApplicationCreate, ApplicationPatch, Login, LoginOut, ApplicationOut, AdditionalInfo, Sign, valid_inn
+from .schemas import (ApplicationCreate, ApplicationPatch, Login, LoginOut, ApplicationOut, AdditionalInfo, Sign, valid_inn,
+                      AssistantRequest, AssistantOut)
 from .auth import USERS, issue_token, verify_token, role_for
 from .bank import install_bank_routes
 from .scoring import ScorecardAdapter, ScoringUnavailable, CompanyData, CompanyNotFound
 from .catalog import Catalog
 from .decisions import DecisionEngine
+from .assistant import Assistant, LLMClient, build_facts, name_token
 
 NEXT = {"draft": "submit", "scored": "submit", "approved": "accept_or_decline",
         "counter_offer": "accept_or_decline", "info_requested": "provide_info", "manual_review": "wait_review",
         "signing": "sign", "issued": "none", "rejected": "none", "cancelled": "none"}
 
 
-def create_app(settings=None, scorer=None):
+def create_app(settings=None, scorer=None, llm=None):
     settings = settings or Settings.from_env()
     catalog = Catalog(f"{settings.data_dir}/products.csv")
     companies = CompanyData(settings)
     decisions = DecisionEngine(settings.policy_path, catalog)
     scoring = scorer if scorer is not None else ScorecardAdapter(settings, catalog, companies)
+    llm = llm if llm is not None else LLMClient(settings.llm_base_url, settings.llm_api_key, settings.llm_model, settings.llm_timeout)
+    assistant = Assistant(llm, lambda: map(name_token, companies.tables["companies"]["name"]))
     engine = create_engine(settings.database_url,
         connect_args={"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}, pool_pre_ping=True)
     sessions = sessionmaker(engine, expire_on_commit=False)
@@ -257,4 +261,23 @@ def create_app(settings=None, scorer=None):
 
     install_bank_routes(app, db=db, employee=employee, catalog=catalog, companies=companies,
                         decisions=decisions, scoring=scoring, view=view, latest=latest, utc=utc)
+    @app.get("/assistant/status")
+    def assistant_status():
+        return {"enabled": llm.enabled, "model": llm.model if llm.enabled else None}
+
+    @app.post("/applications/{application_id}/assistant", response_model=AssistantOut)
+    def ask_assistant(application_id: str, data: AssistantRequest, owner_id: str = Depends(owner)):
+        with sessions() as session:
+            item = get_application(session, application_id, owner_id)
+            evaluation = latest(session, item)
+            product = catalog.get(item.product_id)
+            try:
+                name = companies.company(item.inn)["name"]
+            except (CompanyNotFound, OSError, ValueError, KeyError):
+                name = None
+            facts = build_facts(view(session, item), product, name, evaluation.features if evaluation else None,
+                                catalog.rate(product["id"]), decisions.policy["pti_cap"])
+            status, inn = item.status, item.inn
+        return assistant.reply(facts, status, [m.model_dump() for m in data.messages], inn)
+
     return app

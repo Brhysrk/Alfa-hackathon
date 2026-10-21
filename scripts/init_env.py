@@ -7,6 +7,7 @@ with path.open("x") as file:
     file.write(f"POSTGRES_PASSWORD={secrets.token_hex(24)}\n"
                f"SECRET_KEY={secrets.token_hex(32)}\n"
                f"DEMO_PASSWORD={secrets.token_hex(12)}\n"
-               "CORS_ORIGIN=http://localhost:5173\n")
+               "CORS_ORIGIN=http://localhost:5173\n"
+               "LLM_BASE_URL=\nLLM_API_KEY=\nLLM_MODEL=\nLLM_TIMEOUT=60\n")
 path.chmod(0o600)
 print("Created .env. Demo login password is stored in DEMO_PASSWORD.")
