@@ -1,40 +1,43 @@
 import hmac
 import logging
 from contextlib import asynccontextmanager
+from datetime import timezone
+from types import SimpleNamespace
 from fastapi import FastAPI, Depends, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import sessionmaker, Session
 from .config import Settings
-from .models import Base, Application, Event, ScoringResult
-from .schemas import ApplicationCreate, ApplicationPatch, Login, ApplicationOut
+from .models import Base, Application, Event, ScoringResult, ApplicationInfo, Evaluation
+from .schemas import ApplicationCreate, ApplicationPatch, Login, ApplicationOut, AdditionalInfo, Sign, valid_inn
 from .auth import USERS, issue_token, verify_token
-from .scoring import ScorecardAdapter, ScoringUnavailable
+from .scoring import ScorecardAdapter, ScoringUnavailable, CompanyData, CompanyNotFound
+from .catalog import Catalog
+from .decisions import DecisionEngine
 
-# Provisional technical IDs, not imported bank product terms.
-PRODUCTS = [{"id": "working_capital", "name": "Оборотный кредит"},
-            {"id": "investment", "name": "Инвестиционный кредит"},
-            {"id": "overdraft", "name": "Овердрафт"},
-            {"id": "express", "name": "Экспресс-кредит"}]
+NEXT = {"draft": "submit", "scored": "submit", "approved": "accept_or_decline",
+        "counter_offer": "accept_or_decline", "info_requested": "provide_info", "manual_review": "wait_review",
+        "signing": "sign", "issued": "none", "rejected": "none", "cancelled": "none"}
 
 
 def create_app(settings=None, scorer=None):
     settings = settings or Settings.from_env()
+    catalog = Catalog(f"{settings.data_dir}/products.csv")
+    companies = CompanyData(settings)
+    decisions = DecisionEngine(settings.policy_path, catalog)
+    scoring = scorer if scorer is not None else ScorecardAdapter(settings, catalog, companies)
     engine = create_engine(settings.database_url,
-                           connect_args={"check_same_thread": False} if settings.database_url.startswith("sqlite") else {},
-                           pool_pre_ping=True)
+        connect_args={"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}, pool_pre_ping=True)
     sessions = sessionmaker(engine, expire_on_commit=False)
-    scoring = scorer if scorer is not None else ScorecardAdapter(settings)
 
     @asynccontextmanager
     async def lifespan(app):
-        # Bootstrap only. Replace with migrations before evolving a deployed schema.
         Base.metadata.create_all(engine)
         yield
         engine.dispose()
 
-    app = FastAPI(title="Alfa Hackathon Backend", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="Alfa Hackathon Backend", version="0.3.0", lifespan=lifespan)
     app.state.engine = engine
     app.add_middleware(CORSMiddleware, allow_origins=[settings.cors_origin],
                        allow_methods=["GET", "POST", "PATCH"], allow_headers=["Authorization", "Content-Type"])
@@ -58,19 +61,61 @@ def create_app(settings=None, scorer=None):
             raise HTTPException(404, "Application not found")
         return item
 
-    def validate_product(product_id):
-        if product_id not in {p["id"] for p in PRODUCTS}:
-            raise HTTPException(422, "Unknown product_id; see GET /products")
+    def latest(session, item):
+        return session.scalar(select(Evaluation).where(Evaluation.application_id == item.id).order_by(Evaluation.id.desc()).limit(1))
 
-    def view(item):
+    def utc(value):
+        return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+
+    def view(session, item):
+        evaluation = latest(session, item)
+        decision = evaluation.decision if evaluation else None
         return {"id": item.id, "owner_id": item.owner_id, "inn": item.inn,
-                "product_id": item.product_id, "amount": str(item.amount),
+                "product_id": catalog.get(item.product_id)["id"], "amount": str(item.amount),
                 "term_months": item.term_months, "purpose": item.purpose, "status": item.status,
-                "created_at": item.created_at,
-                "scoring": item.scoring.result if item.scoring else None,
-                "decision": None,
-                "next_action": "Решение ожидает согласованного слоя правил" if item.status == "scored" else "Заполните и отправьте заявку",
-                "events": [{"status": event.status, "created_at": event.created_at} for event in item.events]}
+                "created_at": utc(item.created_at), "scoring": item.scoring.result if item.scoring else None,
+                "decision": decision, "next_action": NEXT[item.status],
+                "info_request": decision.get("info_request") if decision and item.status == "info_requested" else None,
+                "signing_code": "1234" if item.status == "signing" else None,
+                "events": [{"status": event.status, "created_at": utc(event.created_at)} for event in item.events]}
+
+    def validate_company(inn):
+        try:
+            return companies.company(inn)
+        except CompanyNotFound as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except (OSError, ValueError, KeyError) as exc:
+            raise HTTPException(503, "Данные компаний временно недоступны") from exc
+
+    def validate_terms(values):
+        try:
+            return catalog.validate(values["product_id"], values["amount"], values["term_months"])
+        except (KeyError, ValueError) as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    def evaluate(session, item):
+        saved_info = session.get(ApplicationInfo, item.id)
+        info = saved_info.data if saved_info else {}
+        request = SimpleNamespace(id=item.id, inn=item.inn, product_id=catalog.get(item.product_id)["id"],
+            amount=item.amount, term_months=item.term_months, purpose=item.purpose, provided_info=info)
+        try:
+            features, result = scoring.score(request)
+            decision = decisions.decide(request, features, result, scoring)
+        except CompanyNotFound as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except ScoringUnavailable as exc:
+            logging.getLogger(__name__).warning("Scoring unavailable for application %s", item.id)
+            raise HTTPException(503, "Оценка временно недоступна, предыдущее состояние сохранено") from exc
+        item.events.append(Event(status="scored"))
+        if item.scoring is None:
+            item.scoring = ScoringResult(features=features, result=result)
+        else:
+            item.scoring.features, item.scoring.result = features, result
+        session.add(Evaluation(application_id=item.id, features=features, result=result, decision=decision, provided_info=info))
+        item.status = decision["outcome"]
+        item.events.append(Event(status=item.status))
+        session.commit()
+        return view(session, item)
 
     @app.get("/health")
     def health(session: Session = Depends(db)):
@@ -85,27 +130,41 @@ def create_app(settings=None, scorer=None):
 
     @app.get("/products")
     def products():
-        return PRODUCTS
+        return list(catalog.products.values())
+
+    @app.get("/companies/{inn}")
+    def company(inn: str, owner_id: str = Depends(owner)):
+        try:
+            valid_inn(inn)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return validate_company(inn)
+
+    @app.get("/demo/clients")
+    def demo_clients(owner_id: str = Depends(owner)):
+        return companies.clients()
 
     @app.post("/applications", status_code=201, response_model=ApplicationOut)
     def create(data: ApplicationCreate, owner_id: str = Depends(owner), session: Session = Depends(db)):
-        validate_product(data.product_id)
-        item = Application(owner_id=owner_id, **data.model_dump())
+        values = data.model_dump()
+        values["product_id"] = validate_terms(values)
+        validate_company(data.inn)
+        item = Application(owner_id=owner_id, **values)
         item.events.append(Event(status="draft"))
         session.add(item)
         session.commit()
-        return view(item)
+        return view(session, item)
 
     @app.get("/applications", response_model=list[ApplicationOut])
     def listing(owner_id: str = Depends(owner), session: Session = Depends(db),
                 limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0)):
         items = session.scalars(select(Application).where(Application.owner_id == owner_id)
-                                .order_by(Application.created_at.desc(), Application.id).limit(limit).offset(offset)).all()
-        return [view(item) for item in items]
+            .order_by(Application.created_at.desc(), Application.id).limit(limit).offset(offset)).all()
+        return [view(session, item) for item in items]
 
     @app.get("/applications/{application_id}", response_model=ApplicationOut)
     def detail(application_id: str, owner_id: str = Depends(owner), session: Session = Depends(db)):
-        return view(get_application(session, application_id, owner_id))
+        return view(session, get_application(session, application_id, owner_id))
 
     @app.patch("/applications/{application_id}", response_model=ApplicationOut)
     def patch(application_id: str, data: ApplicationPatch, owner_id: str = Depends(owner), session: Session = Depends(db)):
@@ -115,29 +174,73 @@ def create_app(settings=None, scorer=None):
         changes = data.model_dump(exclude_unset=True)
         if any(value is None for value in changes.values()):
             raise HTTPException(422, "Fields cannot be null")
-        if "product_id" in changes:
-            validate_product(changes["product_id"])
+        values = {key: getattr(item, key) for key in ("product_id", "amount", "term_months")}
+        values.update(changes)
+        canonical_id = validate_terms(values)
+        if "inn" in changes:
+            validate_company(changes["inn"])
         for key, value in changes.items():
             setattr(item, key, value)
+        item.product_id = canonical_id
         session.commit()
-        return view(item)
+        return view(session, item)
 
     @app.post("/applications/{application_id}/submit", response_model=ApplicationOut)
     def submit(application_id: str, owner_id: str = Depends(owner), session: Session = Depends(db)):
         item = get_application(session, application_id, owner_id, lock=True)
-        if item.status == "scored":
-            return view(item)
-        if item.status != "draft":
+        if latest(session, item) is not None:
+            return view(session, item)
+        if item.status not in ("draft", "scored"):
             raise HTTPException(409, "Invalid transition")
-        try:
-            features, result = scoring.score(item)
-        except ScoringUnavailable:
-            logging.getLogger(__name__).warning("Scoring unavailable for application %s", item.id)
-            raise HTTPException(503, "Real scorecard or matching feature snapshot unavailable; application remains draft")
-        item.events.extend([Event(status="submitted"), Event(status="scored")])
-        item.scoring = ScoringResult(features=features, result=result)
-        item.status = "scored"
+        validate_terms({k: getattr(item, k) for k in ("product_id", "amount", "term_months")})
+        item.events.append(Event(status="submitted"))
+        return evaluate(session, item)
+
+    @app.post("/applications/{application_id}/info", response_model=ApplicationOut)
+    def provide_info(application_id: str, data: AdditionalInfo, owner_id: str = Depends(owner), session: Session = Depends(db)):
+        item = get_application(session, application_id, owner_id, lock=True)
+        if item.status != "info_requested":
+            raise HTTPException(409, "Information was not requested")
+        required = {f["key"] for f in latest(session, item).decision["info_request"]["fields"]}
+        changes = data.model_dump(exclude_unset=True, mode="json")
+        if set(changes) != required or any(v is None or v is False for v in changes.values()):
+            raise HTTPException(422, "Provide exactly the requested fields; document flags must be true")
+        saved = session.get(ApplicationInfo, item.id)
+        if saved is None:
+            saved = ApplicationInfo(application_id=item.id, data={})
+            session.add(saved)
+        saved.data = {**saved.data, **changes}
+        session.flush()
+        return evaluate(session, item)
+
+    def transition(session, item, target, allowed):
+        if item.status == target:
+            return view(session, item)
+        if item.status not in allowed:
+            raise HTTPException(409, "Invalid transition")
+        item.status = target
+        item.events.append(Event(status=target))
         session.commit()
-        return view(item)
+        return view(session, item)
+
+    @app.post("/applications/{application_id}/accept", response_model=ApplicationOut)
+    def accept(application_id: str, owner_id: str = Depends(owner), session: Session = Depends(db)):
+        item = get_application(session, application_id, owner_id, lock=True)
+        if item.status == "issued":
+            return view(session, item)
+        return transition(session, item, "signing", {"approved", "counter_offer"})
+
+    @app.post("/applications/{application_id}/decline", response_model=ApplicationOut)
+    def decline(application_id: str, owner_id: str = Depends(owner), session: Session = Depends(db)):
+        return transition(session, get_application(session, application_id, owner_id, lock=True), "cancelled", {"approved", "counter_offer"})
+
+    @app.post("/applications/{application_id}/sign", response_model=ApplicationOut)
+    def sign(application_id: str, data: Sign, owner_id: str = Depends(owner), session: Session = Depends(db)):
+        item = get_application(session, application_id, owner_id, lock=True)
+        if item.status not in ("signing", "issued"):
+            raise HTTPException(409, "Invalid transition")
+        if not hmac.compare_digest(data.code, "1234"):
+            raise HTTPException(422, "Неверный демонстрационный код")
+        return transition(session, item, "issued", {"signing"})
 
     return app

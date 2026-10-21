@@ -70,3 +70,17 @@ class ApplicationOut(BaseModel):
     decision: dict | None
     next_action: str
     events: list[EventOut]
+    info_request: dict | None = None
+    signing_code: str | None = None
+
+
+class AdditionalInfo(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    has_bank_statement: bool | None = Field(default=None, strict=True)
+    has_financial_statements: bool | None = Field(default=None, strict=True)
+    declared_revenue: Annotated[Decimal, Field(gt=0, le=1_000_000_000_000, decimal_places=2)] | None = None
+
+
+class Sign(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: str = Field(min_length=4, max_length=4)

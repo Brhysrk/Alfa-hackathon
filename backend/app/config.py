@@ -1,5 +1,8 @@
 from dataclasses import dataclass
+from pathlib import Path
 import os
+
+ROOT = Path(__file__).resolve().parents[2]
 
 
 @dataclass(frozen=True)
@@ -7,9 +10,11 @@ class Settings:
     database_url: str
     secret_key: str
     demo_password: str
-    feature_snapshots: str = ""
-    ml_scoring_dir: str = "../ml/scoring"
+    ml_scoring_dir: str = str(ROOT / "ml/scoring")
+    data_dir: str = str(ROOT / "ml/data/synthetic")
     cors_origin: str = "http://localhost:5173"
+    demo_date: str = "2026-10-19"
+    policy_path: str = str(Path(__file__).parent / "policies/demo.json")
 
     @classmethod
     def from_env(cls):
@@ -17,7 +22,10 @@ class Settings:
         password = os.environ.get("DEMO_PASSWORD", "")
         if len(secret) < 32 or len(password) < 12:
             raise RuntimeError("Set SECRET_KEY (32+ characters) and DEMO_PASSWORD (12+ characters)")
-        return cls(os.environ.get("DATABASE_URL", "sqlite:///./alfa.db"), secret, password,
-                   os.environ.get("FEATURE_SNAPSHOTS", ""),
-                   os.environ.get("ML_SCORING_DIR", "../ml/scoring"),
-                   os.environ.get("CORS_ORIGIN", "http://localhost:5173"))
+        return cls(database_url=os.environ.get("DATABASE_URL", "sqlite:///./alfa.db"),
+                   secret_key=secret, demo_password=password,
+                   ml_scoring_dir=os.environ.get("ML_SCORING_DIR", cls.ml_scoring_dir),
+                   data_dir=os.environ.get("DATA_DIR", cls.data_dir),
+                   cors_origin=os.environ.get("CORS_ORIGIN", cls.cors_origin),
+                   demo_date=os.environ.get("DEMO_DATE", cls.demo_date),
+                   policy_path=os.environ.get("POLICY_PATH", cls.policy_path))

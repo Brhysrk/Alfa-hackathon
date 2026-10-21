@@ -1,0 +1,12 @@
+{
+  "version": "demo-0.3.0",
+  "status": "demo_draft",
+  "pti_cap": 0.4,
+  "revenue_gap_max": 0.5,
+  "approved_grades": ["A", "B", "C"],
+  "review_grades": ["D", "E"],
+  "hard_stop_factors": ["in_liquidation", "bankruptcy_case", "director_disqualified"],
+  "review_factors": ["mass_address", "account_suspended"],
+  "reject_dpd90": true,
+  "reject_current_overdue": true
+}

@@ -22,14 +22,31 @@ services:
       DEMO_PASSWORD: ${DEMO_PASSWORD:?Set DEMO_PASSWORD}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
       ML_SCORING_DIR: /ml/scoring
-      FEATURE_SNAPSHOTS: /integration/feature_snapshots.json
+      DATA_DIR: /ml/data/synthetic
+      DEMO_DATE: ${DEMO_DATE:-2026-10-19}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${API_PORT:-8000}:8000"
     volumes:
       - ./ml:/ml:ro
-      - ./integration:/integration:ro
+
     depends_on:
       db:
+        condition: service_healthy
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_API_URL: http://localhost:${API_PORT:-8000}
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-5173}:80"
+    depends_on:
+      backend:
         condition: service_healthy
 volumes:
   postgres_data:

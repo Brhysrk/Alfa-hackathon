@@ -4,3 +4,11 @@ __pycache__/
 .pytest_cache/
 *.db
 integration/feature_snapshots.json
+
+**/node_modules/
+**/dist/
+**/.pnpm-store/
+artifacts/
+
+.idea/
+.DS_Store

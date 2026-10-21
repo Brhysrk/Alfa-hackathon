@@ -1,1 +1,1 @@
-@import "tailwindcss";
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #8ab3ef;outline-offset:2px}

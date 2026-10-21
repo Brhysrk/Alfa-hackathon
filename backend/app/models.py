@@ -42,3 +42,20 @@ class ScoringResult(Base):
     features: Mapped[dict] = mapped_column(JSON)
     result: Mapped[dict] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class ApplicationInfo(Base):
+    __tablename__ = "application_info"
+    application_id: Mapped[str] = mapped_column(ForeignKey("applications.id"), primary_key=True)
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class Evaluation(Base):
+    __tablename__ = "application_evaluations"
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    application_id: Mapped[str] = mapped_column(ForeignKey("applications.id"), index=True)
+    features: Mapped[dict] = mapped_column(JSON)
+    result: Mapped[dict] = mapped_column(JSON)
+    decision: Mapped[dict] = mapped_column(JSON)
+    provided_info: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

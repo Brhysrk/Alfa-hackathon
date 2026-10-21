@@ -1,25 +1,27 @@
-# Feature snapshots: temporary integration boundary
+# Динамическая интеграция ML
 
-This directory must exist for the read-only Docker mount.
-The actual file `feature_snapshots.json` is not included or fabricated.
-Semyon's real `features.build_features(tables)` must produce the features.
-Until its source and table schemas can be inspected, the backend accepts an
-explicit server-managed snapshot instead of guessing column names or formulas.
+Старый feature_snapshots.json больше не используется. Адаптер в
+backend/app/scoring.py читает исходные CSV по ИНН как строке, сохраняет
+ведущие нули и передаёт текущую заявку в неизменённый ML build_features.
+В Scorecard.score попадают ровно десять признаков модели; флаги проверок
+сохраняются отдельно среди входов слоя решений.
 
-File format: a JSON array. Each record has:
+ML_SCORING_DIR указывает на папку с features.py и scorer.py,
+DATA_DIR на ml/data/synthetic. Дата демо фиксируется DEMO_DATE=2026-10-19,
+чтобы возраст бизнеса не менял результат между демонстрациями.
+Для нового источника данных нужно пересмотреть дату и период выписки.
 
-- `inn`: string;
-- `product_id`: backend's technical product ID;
-- `amount`: decimal string matching the requested amount;
-- `term_months`: integer matching the requested term;
-- `features`: exactly all ten keys listed in `backend/app/scoring.py`.
+Аннуитет считается с точностью до копейки, без старого округления ML-генератора
+до сотен рублей. Ставка в долях годовых равна середине диапазона products.csv;
+API возвращает её в процентах. Это может дать небольшое отличие PTI
+от ранее опубликованных примеров генератора.
 
-Values are finite numbers or null. Missing model features are rejected.
-Only use synthetic data. Mount snapshots read-only. The client cannot upload
-or override them. There must be exactly one matching record. Changing the
-amount or term requires recalculating features, including PTI.
+Документные флаги исходно берутся из первой синтетической заявки компании.
+Подтверждения из /info сохраняются в application_info и влияют только на
+эту заявку. declared_revenue меняется в копии строки financials. Сырые
+таблицы и исходные файлы при работе API не меняются.
 
-This is for a fixed hackathon demonstration, not fresh company evaluation.
-The recommended next integration replaces this snapshot lookup with a provider
-that reads synthetic CSV tables and calls `features.build_features` for the
-current request. Keep model invocation and snapshot persistence unchanged.
+Каждое решение получает запись application_evaluations. При контрпредложении
+проверяются новая сумма и повторный скоринг, входы и скор предложения
+сохраняются в decision.offer_features/offer_scoring. Любая ошибка расчёта
+откатывает пересчёт и сохраняет предыдущее состояние заявки.
