@@ -162,15 +162,21 @@ class LLMUnavailable(Exception):
 
 
 class LLMClient:
-    def __init__(self, base_url, api_key, model, timeout):
+    def __init__(self, base_url, api_key, model, timeout, reasoning_effort=""):
         self.base_url, self.api_key, self.model, self.timeout = base_url.rstrip("/"), api_key, model, timeout
+        # "none" отключает рассуждение у моделей, которые думают перед ответом (Qwen3.5): иначе рассуждение
+        # съедает лимит токенов и ответ приходит пустым. Пустая строка: параметр не отправляется.
+        self.reasoning_effort = reasoning_effort
 
     @property
     def enabled(self):
         return bool(self.base_url and self.model)
 
     def chat(self, messages):
-        body = json.dumps({"model": self.model, "messages": messages, "temperature": 0.2, "max_tokens": 1024}).encode()
+        payload = {"model": self.model, "messages": messages, "temperature": 0.2, "max_tokens": 1024}
+        if self.reasoning_effort:
+            payload["reasoning_effort"] = self.reasoning_effort
+        body = json.dumps(payload).encode()
         request = urllib.request.Request(f"{self.base_url}/chat/completions", data=body, method="POST", headers={
             "Content-Type": "application/json", "Authorization": f"Bearer {self.api_key or 'not-needed'}"})
         try:

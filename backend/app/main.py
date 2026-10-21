@@ -30,7 +30,8 @@ def create_app(settings=None, scorer=None, llm=None):
     companies = CompanyData(settings)
     decisions = DecisionEngine(settings.policy_path, catalog)
     scoring = scorer if scorer is not None else ScorecardAdapter(settings, catalog, companies)
-    llm = llm if llm is not None else LLMClient(settings.llm_base_url, settings.llm_api_key, settings.llm_model, settings.llm_timeout)
+    llm = llm if llm is not None else LLMClient(settings.llm_base_url, settings.llm_api_key, settings.llm_model, settings.llm_timeout,
+                                         settings.llm_reasoning_effort)
     assistant = Assistant(llm, lambda: map(name_token, companies.tables["companies"]["name"]))
     engine = create_engine(settings.database_url,
         connect_args={"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}, pool_pre_ping=True)

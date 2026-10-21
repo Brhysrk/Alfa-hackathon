@@ -19,6 +19,7 @@ class Settings:
     llm_api_key: str = ""
     llm_model: str = ""
     llm_timeout: float = 60.0
+    llm_reasoning_effort: str = "none"
 
     @classmethod
     def from_env(cls):
@@ -36,4 +37,5 @@ class Settings:
                    llm_base_url=os.environ.get("LLM_BASE_URL", ""),
                    llm_api_key=os.environ.get("LLM_API_KEY", ""),
                    llm_model=os.environ.get("LLM_MODEL", ""),
-                   llm_timeout=float(os.environ.get("LLM_TIMEOUT") or cls.llm_timeout))
+                   llm_timeout=float(os.environ.get("LLM_TIMEOUT") or cls.llm_timeout),
+                   llm_reasoning_effort=os.environ.get("LLM_REASONING_EFFORT", cls.llm_reasoning_effort))

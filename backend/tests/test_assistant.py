@@ -176,6 +176,9 @@ def test_llm_client_parses_response_and_wraps_errors(monkeypatch):
     client = LLMClient("http://llm.local/v1/", "key", "model-x", 5)
     assert client.enabled and client.chat([{"role": "user", "content": "?"}]) == "Ответ"
     assert sent["url"] == "http://llm.local/v1/chat/completions" and sent["body"]["model"] == "model-x"
+    assert "reasoning_effort" not in sent["body"]
+    LLMClient("http://llm.local/v1", "key", "model-x", 5, "none").chat([{"role": "user", "content": "?"}])
+    assert sent["body"]["reasoning_effort"] == "none"
     assert sent["auth"] == "Bearer key"
     monkeypatch.setattr("app.assistant.urllib.request.urlopen", lambda *a, **k: (_ for _ in ()).throw(TimeoutError()))
     with pytest.raises(LLMUnavailable):
