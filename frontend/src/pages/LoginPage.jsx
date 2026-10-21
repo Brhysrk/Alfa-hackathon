@@ -64,7 +64,7 @@ export default function LoginPage({ onLogin }) {
       </aside>
 
       {/* Форма */}
-      <main className="flex-1 flex items-center justify-center px-4 py-10">
+      <main className="flex-1 min-w-0 flex items-center justify-center px-4 py-10">
         <div className="w-full max-w-md">
           <div className="lg:hidden mb-8 flex justify-center">
             <AlfaLogo />
@@ -131,7 +131,7 @@ function Field({ label, value, onChange, type = 'text', action, ...props }) {
           type={type}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="flex-1 bg-transparent outline-none text-lg"
+          className="flex-1 min-w-0 bg-transparent outline-none text-lg"
           {...props}
         />
         {action}
