@@ -1,0 +1,186 @@
+import { useEffect, useState } from 'react';
+import { getProducts } from '../api/client';
+
+// Цели клиента. Выбор цели подсвечивает подходящий продукт как «Рекомендуем»
+// и передаёт цель в форму заявки, если она есть в product.purposes.
+const GOALS = [
+  { key: 'stock', label: 'Закупить товар', purpose: 'Закупка товара', productId: 'p-working-capital' },
+  { key: 'equipment', label: 'Купить оборудование', purpose: 'Покупка оборудования', productId: 'p-investment' },
+  { key: 'new-point', label: 'Открыть новую точку', purpose: 'Открытие новой точки', productId: 'p-investment' },
+  { key: 'salary', label: 'Зарплата и аренда', purpose: 'Зарплата сотрудникам', productId: 'p-working-capital' },
+  { key: 'urgent', label: 'Срочно и немного', purpose: null, productId: 'p-express' },
+];
+
+// Экран выбора продукта. onSelect(product, purpose) вызывается по кнопке «Оформить».
+export default function ProductsPage({ onSelect }) {
+  const [products, setProducts] = useState(null);
+  const [error, setError] = useState('');
+  const [goal, setGoal] = useState(null);
+
+  function load() {
+    setError('');
+    setProducts(null);
+    getProducts()
+      .then(setProducts)
+      .catch((e) => setError(e.message));
+  }
+
+  useEffect(load, []);
+
+  const recommendedId = goal?.productId;
+
+  return (
+    <main className="mx-auto max-w-6xl px-4 py-10">
+      <h1 className="text-3xl font-bold">Выберите кредит</h1>
+      <p className="mt-2 text-alfa-gray-500 text-lg">
+        Расскажите, на что нужны деньги, и мы подскажем подходящий вариант.
+      </p>
+
+      <section className="mt-8">
+        <h2 className="font-semibold">На что нужны деньги?</h2>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {GOALS.map((g) => {
+            const active = goal?.key === g.key;
+            return (
+              <button
+                key={g.key}
+                onClick={() => setGoal(active ? null : g)}
+                aria-pressed={active}
+                className={`rounded-full px-5 h-11 font-medium transition ${
+                  active ? 'bg-alfa-black text-white' : 'bg-white hover:bg-alfa-gray-100'
+                }`}
+              >
+                {g.label}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {error && (
+        <div role="alert" className="mt-8 rounded-2xl bg-white p-6 flex flex-wrap items-center justify-between gap-4">
+          <p className="text-alfa-red-dark">{error}</p>
+          <button onClick={load} className="rounded-xl px-5 h-11 font-medium bg-alfa-gray-100 hover:bg-alfa-gray-50">
+            Повторить
+          </button>
+        </div>
+      )}
+
+      {!error && (
+        <div className="mt-8 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {products === null
+            ? [1, 2, 3].map((i) => <div key={i} className="h-80 rounded-3xl bg-white animate-pulse" />)
+            : sortRecommendedFirst(products, recommendedId).map((product) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  recommended={product.id === recommendedId}
+                  onSelect={() => onSelect?.(product, purposeFor(product, goal))}
+                />
+              ))}
+        </div>
+      )}
+
+      {products?.length === 0 && (
+        <p className="mt-8 text-alfa-gray-500">Сейчас нет доступных продуктов. Загляните позже.</p>
+      )}
+    </main>
+  );
+}
+
+function ProductCard({ product, recommended, onSelect }) {
+  // Пока настоящий бэк отдаёт только id и name, поэтому каждое поле может отсутствовать.
+  const hasAmount = product.min_amount != null && product.max_amount != null;
+  const hasTerm = product.min_term_months != null && product.max_term_months != null;
+
+  return (
+    <article
+      className={`flex flex-col rounded-3xl bg-white p-6 transition ${
+        recommended ? 'ring-2 ring-alfa-red shadow-[0_8px_32px_rgba(239,49,36,0.15)]' : ''
+      }`}
+    >
+      <div className="flex items-start justify-between gap-3 min-h-7">
+        {recommended && (
+          <span className="rounded-full bg-alfa-red px-3 py-1 text-xs font-semibold text-white">Рекомендуем</span>
+        )}
+        {product.requires_collateral === false && (
+          <span className="ml-auto rounded-full bg-alfa-gray-100 px-3 py-1 text-xs font-medium">Без залога</span>
+        )}
+        {product.requires_collateral === true && (
+          <span className="ml-auto rounded-full bg-alfa-gray-100 px-3 py-1 text-xs font-medium">Нужен залог</span>
+        )}
+      </div>
+
+      <h3 className="mt-4 text-xl font-bold leading-snug">{product.name}</h3>
+      {product.description && <p className="mt-2 text-alfa-gray-500">{product.description}</p>}
+
+      <dl className="mt-6 space-y-3">
+        {product.rate_from != null && (
+          <Row label="Ставка" value={`от ${formatRate(product.rate_from)} %`} />
+        )}
+        {hasAmount && (
+          <Row label="Сумма" value={`${formatMoney(product.min_amount)} – ${formatMoney(product.max_amount)}`} />
+        )}
+        {hasTerm && (
+          <Row label="Срок" value={`${product.min_term_months} – ${formatMonths(product.max_term_months)}`} />
+        )}
+      </dl>
+
+      {product.purposes?.length > 0 && (
+        <p className="mt-4 text-sm text-alfa-gray-500">Подходит для: {product.purposes.join(', ').toLowerCase()}</p>
+      )}
+
+      <div className="mt-auto pt-6">
+        <button
+          onClick={onSelect}
+          className={`w-full h-12 rounded-2xl font-semibold transition ${
+            recommended
+              ? 'bg-alfa-red text-white hover:bg-alfa-red-dark'
+              : 'bg-alfa-gray-100 hover:bg-alfa-gray-50'
+          }`}
+        >
+          Оформить
+        </button>
+      </div>
+    </article>
+  );
+}
+
+function Row({ label, value }) {
+  return (
+    <div className="flex justify-between gap-4">
+      <dt className="text-alfa-gray-500">{label}</dt>
+      <dd className="font-semibold text-right">{value}</dd>
+    </div>
+  );
+}
+
+function sortRecommendedFirst(products, recommendedId) {
+  if (!recommendedId) return products;
+  return [...products].sort((a, b) => (b.id === recommendedId) - (a.id === recommendedId));
+}
+
+function purposeFor(product, goal) {
+  if (!goal?.purpose) return null;
+  return product.purposes?.includes(goal.purpose) ? goal.purpose : null;
+}
+
+// amount приходит строкой ("300000.00"), показываем «300 тыс. ₽» или «10 млн ₽».
+function formatMoney(value) {
+  const n = Number(value);
+  if (n >= 1_000_000) return `${(n / 1_000_000).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} млн ₽`;
+  if (n >= 1000) return `${(n / 1000).toLocaleString('ru-RU', { maximumFractionDigits: 0 })} тыс. ₽`;
+  return `${n.toLocaleString('ru-RU')} ₽`;
+}
+
+function formatRate(rate) {
+  return Number(rate).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+}
+
+function formatMonths(n) {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return `${n} месяц`;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${n} месяца`;
+  return `${n} месяцев`;
+}
