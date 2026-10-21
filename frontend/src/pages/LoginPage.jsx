@@ -159,8 +159,8 @@ function DemoAccounts({ onPick, disabled }) {
               <span className="block font-medium">{account.title}</span>
               <span className="block text-sm text-alfa-gray-500">{account.username}</span>
             </span>
-            <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${OUTCOME_STYLES[account.outcome]}`}>
-              {OUTCOME_LABELS[account.outcome]}
+            <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${OUTCOME_STYLES[account.role === 'bank' ? 'bank' : account.outcome]}`}>
+              {OUTCOME_LABELS[account.role === 'bank' ? 'bank' : account.outcome]}
             </span>
           </button>
         ))}
@@ -176,6 +176,7 @@ const OUTCOME_LABELS = {
   rejected: 'Отказ',
   manual_review: 'Ручной разбор',
   stop_factor: 'Стоп-фактор',
+  bank: 'Сотрудник банка',
 };
 
 const OUTCOME_STYLES = {
@@ -185,6 +186,7 @@ const OUTCOME_STYLES = {
   rejected: 'bg-alfa-red/10 text-alfa-red-dark',
   manual_review: 'bg-violet-100 text-violet-800',
   stop_factor: 'bg-alfa-gray-100 text-alfa-gray-500',
+  bank: 'bg-alfa-black text-white',
 };
 
 function Benefit({ title, text }) {

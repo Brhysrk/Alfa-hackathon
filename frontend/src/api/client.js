@@ -13,6 +13,7 @@ const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replac
 
 // Токен хранится только в памяти (так требует контракт), после перезагрузки страницы нужно войти заново.
 let accessToken = null;
+let role = null; // 'client' или 'bank', приходит при входе
 let unauthorizedHandler = null;
 
 // Вызывается при любом ответе 401. В App.jsx сюда передаётся переход на экран входа.
@@ -26,8 +27,14 @@ export function isLoggedIn() {
 }
 
 export function logout() {
+  role = null;
   if (USE_MOCKS) return mock.logout();
   accessToken = null;
+}
+
+// Роль после входа: 'client' или 'bank'. По ней App.jsx выбирает кабинет.
+export function getRole() {
+  return role;
 }
 
 async function request(method, path, body) {
@@ -70,11 +77,14 @@ async function request(method, path, body) {
 
 // --- Авторизация ---
 
-// Возвращает { access_token }. Токен сохраняется сам, отдельно его хранить не нужно.
+// Возвращает { access_token, role }. Токен и роль сохраняются сами, отдельно их хранить не нужно.
+// Если бэк пока не присылает role, считаем пользователя клиентом.
 export async function login(username, password) {
-  if (USE_MOCKS) return mock.login(username, password);
-  const data = await request('POST', '/auth/login', { username, password });
-  accessToken = data.access_token;
+  const data = USE_MOCKS
+    ? await mock.login(username, password)
+    : await request('POST', '/auth/login', { username, password });
+  if (!USE_MOCKS) accessToken = data.access_token;
+  role = data.role || 'client';
   return data;
 }
 
@@ -136,4 +146,26 @@ export function declineOffer(id) {
 export function signApplication(id, code) {
   if (USE_MOCKS) return mock.signApplication(id, code);
   return request('POST', `/applications/${encodeURIComponent(id)}/sign`, { code });
+}
+
+// --- Кабинет сотрудника банка (часть 2.7 контракта, на бэке пока нет) ---
+
+// Очередь заявок. status: например 'manual_review' или 'manual_review,scored'.
+export function bankListApplications({ status, limit = 50, offset = 0 } = {}) {
+  if (USE_MOCKS) return mock.bankListApplications({ status, limit, offset });
+  const query = new URLSearchParams({ limit, offset });
+  if (status) query.set('status', status);
+  return request('GET', `/bank/applications?${query}`);
+}
+
+// Карточка заявки: всё из getApplication плюс client и enrichment.
+export function bankGetApplication(id) {
+  if (USE_MOCKS) return mock.bankGetApplication(id);
+  return request('GET', `/bank/applications/${encodeURIComponent(id)}`);
+}
+
+// body: { outcome, approved_amount, term_months, rate, reasons, next_steps, info_request, comment }.
+export function bankDecide(id, body) {
+  if (USE_MOCKS) return mock.bankDecide(id, body);
+  return request('POST', `/bank/applications/${encodeURIComponent(id)}/decision`, body);
 }

@@ -5,6 +5,9 @@
 // - Вход по демо-аккаунтам ниже. Каждый аккаунт это клиент (client_id),
 //   и от client_id зависит исход заявки: одобрение, встречное предложение, дозапрос,
 //   отказ, отказ по стоп-фактору или ручной разбор.
+// - Аккаунт manager это сотрудник банка (role: 'bank'). Он видит очередь всех заявок
+//   и принимает решение по заявкам на ручном разборе (функции bank* внизу файла).
+//   Заявки лежат в localStorage, поэтому клиент и сотрудник могут работать в двух вкладках.
 // - После отправки заявка проходит этапы по таймеру (каждый этап через пару секунд):
 //   submitted -> checking -> enrichment -> scoring -> scored -> исход.
 //   Статус пересчитывается при каждом чтении, поэтому страница статуса просто
@@ -18,46 +21,65 @@ import { STAGES } from './statuses.js';
 export const DEMO_ACCOUNTS = [
   {
     username: 'romashka',
+    client_name: 'ООО «Ромашка Логистик»',
+    client_type: 'OOO',
     client_id: 'c-1',
     outcome: 'approved',
     title: 'ООО «Ромашка Логистик», основной демо-сценарий до выдачи',
   },
   {
     username: 'retail',
+    client_name: 'ООО «Полка»',
+    client_type: 'OOO',
     client_id: 'c-2',
     outcome: 'counter_offer',
     title: 'ООО «Полка», розница, просит сумму выше выручки',
   },
   {
     username: 'nodata',
+    client_name: 'ИП Орлов Д. В.',
+    client_type: 'IP',
     client_id: 'c-3',
     outcome: 'info_requested',
     title: 'ИП Орлов, выручка по выписке расходится с анкетой',
   },
   {
     username: 'newbie',
+    client_name: 'ООО «Старт»',
+    client_type: 'OOO',
     client_id: 'c-4',
     outcome: 'rejected',
     title: 'ООО «Старт», 4 месяца работы, просрочки в БКИ',
   },
   {
     username: 'review',
+    client_name: 'ИП Смирнова А. С.',
+    client_type: 'IP',
     client_id: 'c-5',
     outcome: 'manual_review',
     title: 'ИП Смирнова, кофейня, тонкая кредитная история: решает специалист',
   },
   {
     username: 'bankrupt',
+    client_name: 'ООО «Закат»',
+    client_type: 'OOO',
     client_id: 'c-6',
     outcome: 'stop_factor',
     title: 'ООО «Закат», в процессе ликвидации: отказ до скоринга',
   },
   {
     username: 'offline',
+    client_name: 'ООО «Офлайн Тест»',
+    client_type: 'OOO',
     client_id: 'c-7',
     outcome: 'approved',
     unavailableOnce: true, // первая отправка вернёт 503, чтобы проверить экран «Повторить»
     title: 'Проверка ошибки 503: первая отправка не проходит',
+  },
+  {
+    username: 'manager',
+    role: 'bank',
+    title: 'Сотрудник банка: очередь заявок и ручной разбор',
   },
 ];
 
@@ -77,10 +99,7 @@ function submitTimeline(outcome) {
     return [...start, { at: 6000, stage: 'decision' }];
   }
   const scored = [...start, { at: 6000, stage: 'scoring' }, { at: 8000, stage: 'scored' }, { at: 10000, stage: 'decision' }];
-  if (outcome === 'manual_review') {
-    // Специалист банка «разбирает» заявку ещё 8 секунд и одобряет её.
-    return [...scored, { at: 18000, stage: 'review_done' }];
-  }
+  // При manual_review заявка после скоринга ждёт решения сотрудника банка (bankDecide).
   return scored;
 }
 
@@ -149,6 +168,12 @@ function loadApplications() {
   }
 }
 
+// Перечитывает заявки из localStorage: их могла изменить вкладка сотрудника или клиента.
+function syncApplications() {
+  applications = loadApplications();
+  nextId = Math.max(nextId, applications.reduce((max, a) => Math.max(max, Number(a.id.split('-')[1]) || 0), 0) + 1);
+}
+
 function saveApplications() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(applications));
@@ -198,6 +223,12 @@ function requireAuth() {
   return session.account;
 }
 
+function requireBank() {
+  const account = requireAuth();
+  if (account.role !== 'bank') fail(403, 'Доступно только сотрудникам банка');
+  return account;
+}
+
 // Исход для client_id. Для демо-аккаунтов он задан, для остальных выбирается по хешу,
 // поэтому один и тот же клиент всегда получает один и тот же исход.
 function outcomeFor(account) {
@@ -209,6 +240,7 @@ function outcomeFor(account) {
 
 function findOwnApplication(id) {
   const account = requireAuth();
+  syncApplications();
   const app = applications.find((a) => a.id === id && a.client_id === account.client_id);
   if (!app) fail(404);
   return app;
@@ -224,9 +256,9 @@ function monthlyPayment(amount, ratePercent, months) {
 }
 
 // Убирает служебные поля перед отдачей наружу.
+// Поля с подчёркиванием (таймер, исход, внутренний комментарий сотрудника) клиенту не отдаются.
 function publicView(app) {
-  const { _timeline, _timelineStart, _outcome, ...rest } = app;
-  return copy(rest);
+  return copy(Object.fromEntries(Object.entries(app).filter(([key]) => !key.startsWith('_'))));
 }
 
 // --- Проверка полей заявки ---
@@ -417,8 +449,6 @@ function advance(app) {
       } else {
         applyDecision(app, outcome, at);
       }
-    } else if (step.stage === 'review_done') {
-      applyDecision(app, 'approved', at, 'Кредитный специалист проверил заявку и одобрил её');
     } else {
       // submitted, checking, enrichment, scoring, info_received: заявка в обработке
       app.status = step.stage === 'info_received' ? 'submitted' : step.stage;
@@ -465,8 +495,9 @@ export async function login(username, password) {
   }
   // Незнакомый логин тоже пускаем, исход для него выбирается по client_id.
   const account = DEMO_ACCOUNTS.find((a) => a.username === name) || { username: name, client_id: `c-${name}` };
-  session = { token: `mock-token-${account.client_id}-${Date.now()}`, account };
-  return { access_token: session.token, token_type: 'bearer' };
+  const role = account.role || 'client';
+  session = { token: `mock-token-${account.client_id || account.username}-${Date.now()}`, account: { ...account, role } };
+  return { access_token: session.token, token_type: 'bearer', role };
 }
 
 export async function getProducts() {
@@ -486,11 +517,14 @@ export async function createApplication(data) {
     purpose: data?.purpose,
   };
   validate(fields);
+  syncApplications();
 
   const now = Date.now();
   const app = {
     id: `app-${nextId++}`,
     client_id: account.client_id,
+    client_name: account.client_name || `Клиент ${account.username}`,
+    client_type: account.client_type || (String(fields.inn).length === 12 ? 'IP' : 'OOO'),
     ...fields,
     status: 'draft',
     next_action: 'submit',
@@ -510,6 +544,7 @@ export async function createApplication(data) {
 export async function listApplications({ limit = 20, offset = 0 } = {}) {
   await delay();
   const account = requireAuth();
+  syncApplications();
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) failValidation({ limit: 'limit от 1 до 100' });
   if (!Number.isInteger(offset) || offset < 0) failValidation({ offset: 'offset не меньше 0' });
   advanceAll();
@@ -577,11 +612,11 @@ export async function sendInfo(id, answers) {
   if (app.status !== 'info_requested') fail(409);
 
   const errors = {};
-  for (const field of INFO_REQUEST.fields) {
+  for (const field of (app.info_request || INFO_REQUEST).fields) {
     const value = answers?.[field.key];
     if (field.required && (value === undefined || value === null || String(value).trim() === '')) {
       errors[field.key] = 'Обязательное поле';
-    } else if (field.type === 'number' && !(Number(value) > 0)) {
+    } else if (field.type === 'number' && value != null && String(value).trim() !== '' && !(Number(value) > 0)) {
       errors[field.key] = 'Введите число больше нуля';
     }
   }
@@ -589,7 +624,8 @@ export async function sendInfo(id, answers) {
 
   app.info_answers = copy(answers);
   // После дозапроса банк получает данные и одобряет заявку.
-  startTimeline(app, copy(INFO_TIMELINE), 'approved');
+  // Если дозапрос назначил сотрудник, заявка возвращается к нему на ручной разбор.
+  startTimeline(app, copy(INFO_TIMELINE), app._outcome === 'manual_review' ? 'manual_review' : 'approved');
   saveApplications();
   return publicView(app);
 }
@@ -630,3 +666,155 @@ export async function signApplication(id, code) {
   saveApplications();
   return publicView(app);
 }
+
+// --- Кабинет сотрудника банка (часть 2.7 контракта) ---
+
+// Данные обогащения по исходу: так в карточке видно, откуда взялось решение.
+const ENRICHMENT = {
+  approved: {
+    egrul: { status: 'active', registered_at: '2019-03-14', okved: '49.41 Грузовые перевозки', region: 'Москва', liquidation: false },
+    fns: { revenue_last_year: '48000000.00', tax_debt: '0.00', employees: 23 },
+    bki: { active_loans: 1, overdue_days_max: 0, requests_30d: 1 },
+  },
+  counter_offer: {
+    egrul: { status: 'active', registered_at: '2021-08-02', okved: '47.11 Розничная торговля', region: 'Казань', liquidation: false },
+    fns: { revenue_last_year: '7200000.00', tax_debt: '0.00', employees: 6 },
+    bki: { active_loans: 2, overdue_days_max: 0, requests_30d: 3 },
+  },
+  info_requested: {
+    egrul: { status: 'active', registered_at: '2022-05-20', okved: '43.39 Отделочные работы', region: 'Тверь', liquidation: false },
+    fns: { revenue_last_year: '3100000.00', tax_debt: '0.00', employees: 3 },
+    bki: { active_loans: 0, overdue_days_max: 0, requests_30d: 1 },
+  },
+  rejected: {
+    egrul: { status: 'active', registered_at: '2026-06-10', okved: '62.01 Разработка ПО', region: 'Самара', liquidation: false },
+    fns: { revenue_last_year: '450000.00', tax_debt: '38000.00', employees: 1 },
+    bki: { active_loans: 3, overdue_days_max: 64, requests_30d: 7 },
+  },
+  manual_review: {
+    egrul: { status: 'active', registered_at: '2023-04-12', okved: '56.10 Деятельность ресторанов', region: 'Москва', liquidation: false },
+    fns: { revenue_last_year: '9600000.00', tax_debt: '0.00', employees: 4 },
+    bki: { active_loans: 0, overdue_days_max: 0, requests_30d: 2 },
+  },
+  stop_factor: {
+    egrul: { status: 'liquidating', registered_at: '2015-11-03', okved: '46.90 Оптовая торговля', region: 'Пермь', liquidation: true },
+    fns: { revenue_last_year: '1200000.00', tax_debt: '410000.00', employees: 2 },
+    bki: { active_loans: 2, overdue_days_max: 120, requests_30d: 0 },
+  },
+};
+
+function bankView(app) {
+  const view = publicView(app);
+  view.client = { name: app.client_name, inn: app.inn, type: app.client_type };
+  // Обогащение появляется, когда заявка прошла этап enrichment.
+  const enriched = app.history.some((h) => h.status === 'enrichment');
+  view.enrichment = enriched ? copy(ENRICHMENT[app._outcome] || ENRICHMENT.approved) : null;
+  view.bank_comment = app._bank_comment ?? null;
+  return view;
+}
+
+function findAnyApplication(id) {
+  const app = applications.find((a) => a.id === id);
+  if (!app) fail(404);
+  return app;
+}
+
+// Очередь всех заявок. status: строка вида 'manual_review' или 'manual_review,scored'.
+export async function bankListApplications({ status, limit = 50, offset = 0 } = {}) {
+  await delay();
+  requireBank();
+  syncApplications();
+  advanceAll();
+  const statuses = status ? String(status).split(',') : null;
+  return applications
+    .filter((a) => a.status !== 'draft')
+    .filter((a) => !statuses || statuses.includes(a.status))
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .slice(offset, offset + limit)
+    .map((a) => ({
+      id: a.id,
+      client_name: a.client_name,
+      inn: a.inn,
+      product_id: a.product_id,
+      amount: a.amount,
+      term_months: a.term_months,
+      status: a.status,
+      grade: a.scoring?.grade ?? null,
+      created_at: a.created_at,
+      updated_at: a.updated_at,
+    }));
+}
+
+export async function bankGetApplication(id) {
+  await delay();
+  requireBank();
+  syncApplications();
+  const app = findAnyApplication(id);
+  advance(app);
+  saveApplications();
+  return bankView(app);
+}
+
+// Решение сотрудника по заявке на ручном разборе.
+export async function bankDecide(id, body) {
+  await delay();
+  requireBank();
+  syncApplications();
+  const app = findAnyApplication(id);
+  advance(app);
+  if (app.status !== 'manual_review') fail(409, 'Решение можно принять только по заявке на ручном разборе');
+
+  const outcome = body?.outcome;
+  const errors = {};
+  if (!['approved', 'counter_offer', 'info_requested', 'rejected'].includes(outcome)) errors.outcome = 'Выберите решение';
+  const reasons = (body?.reasons || []).map((r) => String(r).trim()).filter(Boolean);
+  if (!reasons.length) errors.reasons = 'Объясните клиенту причину решения';
+
+  const product = PRODUCTS.find((p) => p.id === app.product_id);
+  let amount = null;
+  let term = null;
+  let rate = null;
+  if (outcome === 'approved' || outcome === 'counter_offer') {
+    amount = Number(body.approved_amount);
+    term = Number(body.term_months);
+    rate = Number(body.rate);
+    if (!(amount > 0)) errors.approved_amount = 'Укажите сумму';
+    else if (product && (amount < Number(product.min_amount) || amount > Number(product.max_amount))) {
+      errors.approved_amount = `Сумма от ${Number(product.min_amount).toLocaleString('ru-RU')} до ${Number(product.max_amount).toLocaleString('ru-RU')} ₽`;
+    }
+    if (!Number.isInteger(term) || term < 1) errors.term_months = 'Укажите срок в месяцах';
+    if (!(rate > 0 && rate < 100)) errors.rate = 'Укажите ставку';
+  }
+  if (outcome === 'info_requested' && !body?.info_request?.fields?.length) {
+    errors.info_request = 'Укажите, какие данные запросить';
+  }
+  if (Object.keys(errors).length) failValidation(errors);
+
+  const now = Date.now();
+  app._bank_comment = body.comment ? String(body.comment) : null;
+  // После ответа на дозапрос, назначенный сотрудником, заявка снова идёт на ручной разбор.
+  if (outcome === 'info_requested') app._outcome = 'manual_review';
+  app.status = outcome;
+  app.decision = {
+    outcome,
+    approved_amount: amount != null ? toAmount(amount) : null,
+    term_months: term,
+    rate,
+    monthly_payment: amount != null ? toAmount(monthlyPayment(amount, rate, term)) : null,
+    product_id: app.product_id,
+    reasons,
+    next_steps: body.next_steps || DEFAULT_NEXT_STEPS[outcome],
+  };
+  app.info_request = outcome === 'info_requested' ? copy(body.info_request) : null;
+  app.next_action = { approved: 'accept_or_decline', counter_offer: 'accept_or_decline', info_requested: 'provide_info', rejected: 'none' }[outcome];
+  addHistory(app, outcome, now, 'Решение принял кредитный специалист');
+  saveApplications();
+  return bankView(app);
+}
+
+const DEFAULT_NEXT_STEPS = {
+  approved: 'Примите предложение, чтобы перейти к подписанию',
+  counter_offer: 'Примите предложение, чтобы перейти к подписанию, или откажитесь от него',
+  info_requested: 'Заполните недостающие данные, и мы пересмотрим заявку',
+  rejected: 'Вы можете подать новую заявку позже или выбрать другой продукт',
+};

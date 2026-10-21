@@ -1,43 +1,61 @@
 import { useEffect, useState } from 'react';
-import { isLoggedIn, logout, onUnauthorized } from './api/client';
+import { getProducts, getRole, isLoggedIn, logout, onUnauthorized } from './api/client';
 import AppHeader from './components/AppHeader';
 import LoginPage from './pages/LoginPage';
 import ProductsPage from './pages/ProductsPage';
 import ApplicationForm from './pages/ApplicationForm';
 import ApplicationStatus from './pages/ApplicationStatus';
+import BankQueuePage from './pages/bank/BankQueuePage';
+import BankApplicationPage from './pages/bank/BankApplicationPage';
 
 export default function App() {
   const [user, setUser] = useState(isLoggedIn() ? 'demo' : null);
-  // Выбранный продукт и цель: { product, purpose }. Пока null, показываем каталог.
-  const [selection, setSelection] = useState(null);
-  // Отправленная заявка. Когда она есть, показываем её статус.
-  const [application, setApplication] = useState(null);
+  // 'client' или 'bank': от неё зависит, какой кабинет показать.
+  const [role, setRole] = useState(getRole());
 
   // При любом ответе 401 возвращаемся на экран входа.
   useEffect(() => {
     onUnauthorized(() => setUser(null));
   }, []);
 
-  function goToProducts() {
-    setSelection(null);
-    setApplication(null);
+  function handleLogin(name) {
+    setUser(name);
+    setRole(getRole());
   }
 
   function handleLogout() {
     logout();
     setUser(null);
-    goToProducts();
+    setRole(null);
   }
 
-  if (!user) return <LoginPage onLogin={setUser} />;
+  if (!user) return <LoginPage onLogin={handleLogin} />;
 
-  let page;
+  return (
+    <div className="min-h-screen">
+      <AppHeader user={user} subtitle={role === 'bank' ? 'Сотрудник банка' : null} onLogout={handleLogout} />
+      {role === 'bank' ? <BankCabinet /> : <ClientCabinet />}
+    </div>
+  );
+}
+
+// Кабинет клиента: выбор продукта → форма заявки → статус.
+function ClientCabinet() {
+  // Выбранный продукт и цель: { product, purpose }. Пока null, показываем каталог.
+  const [selection, setSelection] = useState(null);
+  // Отправленная заявка. Когда она есть, показываем её статус.
+  const [application, setApplication] = useState(null);
+
+  function goToProducts() {
+    setSelection(null);
+    setApplication(null);
+  }
+
   if (application) {
-    page = (
-      <ApplicationStatus application={application} productName={selection?.product.name} onBack={goToProducts} />
-    );
-  } else if (selection) {
-    page = (
+    return <ApplicationStatus application={application} productName={selection?.product.name} onBack={goToProducts} />;
+  }
+  if (selection) {
+    return (
       <ApplicationForm
         product={selection.product}
         purpose={selection.purpose}
@@ -45,14 +63,22 @@ export default function App() {
         onSubmitted={setApplication}
       />
     );
-  } else {
-    page = <ProductsPage onSelect={(product, purpose) => setSelection({ product, purpose })} />;
   }
+  return <ProductsPage onSelect={(product, purpose) => setSelection({ product, purpose })} />;
+}
 
-  return (
-    <div className="min-h-screen">
-      <AppHeader user={user} onLogout={handleLogout} />
-      {page}
-    </div>
-  );
+// Кабинет сотрудника банка: очередь заявок → карточка заявки.
+function BankCabinet() {
+  const [openId, setOpenId] = useState(null);
+  // Справочник продуктов { id: product }, чтобы показывать названия вместо id.
+  const [products, setProducts] = useState({});
+
+  useEffect(() => {
+    getProducts()
+      .then((list) => setProducts(Object.fromEntries(list.map((p) => [p.id, p]))))
+      .catch(() => {});
+  }, []);
+
+  if (openId) return <BankApplicationPage id={openId} products={products} onBack={() => setOpenId(null)} />;
+  return <BankQueuePage products={products} onOpen={setOpenId} />;
 }

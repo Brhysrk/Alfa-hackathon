@@ -1,11 +1,16 @@
 import AlfaLogo from './AlfaLogo';
 
 // Шапка кабинета для всех экранов после входа.
-export default function AppHeader({ user, onLogout }) {
+export default function AppHeader({ user, subtitle, onLogout }) {
   return (
     <header className="bg-white border-b border-alfa-gray-100">
       <div className="mx-auto max-w-6xl px-4 h-16 flex items-center justify-between">
-        <AlfaLogo />
+        <div className="flex items-center gap-3 min-w-0">
+          <AlfaLogo />
+          {subtitle && (
+            <span className="hidden md:inline rounded-full bg-alfa-black px-3 py-1 text-xs font-medium text-white">{subtitle}</span>
+          )}
+        </div>
         <div className="flex items-center gap-4">
           {user && <span className="hidden sm:block text-alfa-gray-500">{user}</span>}
           <button
