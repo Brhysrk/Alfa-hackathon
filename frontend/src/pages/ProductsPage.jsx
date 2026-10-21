@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getProducts } from '../api/client';
+import { getProducts, sameProduct } from '../api/client';
 import AssistantPanel from '../components/AssistantPanel';
 
 // Цели клиента. Выбор цели подсвечивает подходящий продукт как «Рекомендуем»
@@ -28,7 +28,11 @@ export default function ProductsPage({ onSelect }) {
       .catch((e) => setError(e.message));
   }
 
-  useEffect(load, []);
+  useEffect(() => {
+    getProducts()
+      .then(setProducts)
+      .catch((e) => setError(e.message));
+  }, []);
 
   const recommendedId = goal?.productId ?? aiProductId;
 
@@ -96,7 +100,7 @@ export default function ProductsPage({ onSelect }) {
                 <ProductCard
                   key={product.id}
                   product={product}
-                  recommended={product.id === recommendedId}
+                  recommended={sameProduct(product.id, recommendedId)}
                   onSelect={() => onSelect?.(product, purposeFor(product, goal))}
                 />
               ))}
@@ -179,7 +183,7 @@ function Row({ label, value }) {
 
 function sortRecommendedFirst(products, recommendedId) {
   if (!recommendedId) return products;
-  return [...products].sort((a, b) => (b.id === recommendedId) - (a.id === recommendedId));
+  return [...products].sort((a, b) => sameProduct(b.id, recommendedId) - sameProduct(a.id, recommendedId));
 }
 
 function purposeFor(product, goal) {

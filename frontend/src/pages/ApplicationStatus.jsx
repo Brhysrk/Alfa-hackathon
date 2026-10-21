@@ -324,7 +324,21 @@ function InfoRequest({ app, onChange }) {
       {app.decision?.next_steps && <NextSteps text={app.decision.next_steps} />}
 
       <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-4">
-        {request.fields.map((f) => (
+        {request.fields.map((f) => f.type === 'boolean' ? (
+          <label key={f.key} className="flex gap-3 items-start cursor-pointer rounded-2xl bg-alfa-gray-50 p-4">
+            <input
+              type="checkbox"
+              checked={values[f.key] === true}
+              onChange={(e) => setValues((prev) => ({ ...prev, [f.key]: e.target.checked }))}
+              className="mt-1 h-5 w-5 accent-alfa-red"
+            />
+            <span>
+              {f.label}
+              {f.required && ' *'}
+              {errors[f.key] && <span className="block mt-1 text-sm text-alfa-red-dark">{errors[f.key]}</span>}
+            </span>
+          </label>
+        ) : (
           <label key={f.key} className="block">
             <span className="text-sm text-alfa-gray-500">
               {f.label}
@@ -351,7 +365,7 @@ function InfoRequest({ app, onChange }) {
           </label>
         ))}
         {error && <ErrorBox>{error}</ErrorBox>}
-        <button type="submit" disabled={loading} className={primaryButton}>
+        <button type="submit" disabled={loading || !requiredFilled(request.fields, values)} className={primaryButton}>
           {loading ? 'Отправляем…' : 'Отправить данные'}
         </button>
       </form>
@@ -386,7 +400,7 @@ function Signing({ app, onChange }) {
 
       <div className="mt-6 rounded-2xl bg-alfa-gray-50 p-4">
         <p className="text-sm text-alfa-gray-500">Код подтверждения (демо, вместо СМС)</p>
-        <p className="mt-1 text-2xl font-bold tracking-[0.3em]">{demoCode}</p>
+        <p className="mt-1 text-2xl font-bold tracking-[0.3em]">{app.signing_code ?? demoCode}</p>
       </div>
 
       <form onSubmit={handleSubmit} noValidate className="mt-4 flex flex-wrap gap-3 items-start">
@@ -462,6 +476,11 @@ function Reasons({ reasons }) {
       ))}
     </ul>
   );
+}
+
+// Обязательные поля дозапроса: флаги документов должны быть отмечены, остальные заполнены.
+function requiredFilled(fields, values) {
+  return fields.every((f) => !f.required || (f.type === 'boolean' ? values[f.key] === true : String(values[f.key] ?? '').trim() !== ''));
 }
 
 function NextSteps({ text }) {

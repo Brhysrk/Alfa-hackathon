@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { createApplication, submitApplication, fieldErrors, USE_MOCKS } from '../api/client';
+import { useEffect, useState } from 'react';
+import { createApplication, submitApplication, fieldErrors, getMyCompany, sameProduct, USE_MOCKS } from '../api/client';
 
 // Если бэк не прислал лимиты продукта (пока он отдаёт только id и name), берём общие.
 const DEFAULT_LIMITS = { minAmount: 100000, maxAmount: 30000000, minTerm: 3, maxTerm: 60 };
@@ -28,6 +28,27 @@ export default function ApplicationForm({ product, purpose: initialPurpose, onBa
   const [loading, setLoading] = useState(false);
   // Черновик, который уже создан на сервере. Нужен, чтобы после ошибки 503 отправить его повторно.
   const [draft, setDraft] = useState(null);
+  // Демо-компания текущего клиента (только с настоящим бэком): ИНН и её типовая заявка.
+  const [company, setCompany] = useState(null);
+
+  useEffect(() => {
+    let alive = true;
+    getMyCompany()
+      .then((c) => {
+        if (!alive || !c) return;
+        setCompany(c);
+        setInn(c.inn);
+        if (sameProduct(c.product_id, product.id)) {
+          setAmount(Number(c.amount));
+          setTerm(c.term_months);
+          setPurpose((p) => p || c.purpose);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [product.id]);
 
   function validate() {
     const e = {};
@@ -138,6 +159,9 @@ export default function ApplicationForm({ product, purpose: initialPurpose, onBa
                 invalid={!!errors.inn}
               />
               <ErrorText>{errors.inn}</ErrorText>
+              {company && company.inn === inn && (
+                <p className="mt-2 text-sm text-alfa-gray-500">{company.name}: данные подтянуты из банка по ИНН</p>
+              )}
               {USE_MOCKS && (
                 <button
                   type="button"

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { bankGetApplication, bankDecide, fieldErrors } from '../../api/client';
+import { bankGetApplication, bankDecide, fieldErrors, USE_MOCKS } from '../../api/client';
 import { STAGES, statusLabel } from '../../api/statuses';
 import StatusBadge, { GradeBadge } from '../../components/StatusBadge';
 import { formatDateTime, formatMonths, formatRate, formatRub, formatTime, monthlyPayment } from '../../utils/format';
@@ -12,7 +12,7 @@ const SOURCES = [
     key: 'egrul',
     title: 'ЕГРЮЛ / ЕГРИП',
     fields: {
-      status: ['Статус', (v) => ({ active: 'Действующая', liquidating: 'В процессе ликвидации' })[v] || v, (v) => v !== 'active'],
+      status: ['Статус', (v) => ({ active: 'Действующая', liquidating: 'В процессе ликвидации' })[v] || v, (v) => !['active', 'Действует'].includes(v)],
       registered_at: ['Дата регистрации', (v) => new Date(v).toLocaleDateString('ru-RU'), (v) => monthsSince(v) < 6],
       okved: ['Основной ОКВЭД'],
       region: ['Регион'],
@@ -39,13 +39,20 @@ const SOURCES = [
   },
 ];
 
-// Поля, которые сотрудник может запросить у клиента.
-const INFO_FIELDS = [
+// Поля, которые сотрудник может запросить у клиента. Настоящий бэк принимает три вида дозапроса:
+// подтверждение выписки, подтверждение отчётности и уточнённую выручку.
+const REAL_INFO_FIELDS = [
+  { key: 'has_bank_statement', label: 'Выписка по расчётному счёту за 12 месяцев', type: 'boolean' },
+  { key: 'has_financial_statements', label: 'Бухгалтерская отчётность', type: 'boolean' },
+  { key: 'declared_revenue', label: 'Уточнённая годовая выручка, ₽', type: 'number' },
+];
+const MOCK_INFO_FIELDS = [
   { key: 'monthly_revenue', label: 'Средняя выручка в месяц, ₽', type: 'number' },
   { key: 'bank_statement', label: 'Выписка по расчётному счёту за 6 месяцев', type: 'file' },
   { key: 'collateral', label: 'Описание залога или поручителя', type: 'text' },
   { key: 'contracts', label: 'Договоры с крупными покупателями', type: 'file' },
 ];
+const INFO_FIELDS = USE_MOCKS ? MOCK_INFO_FIELDS : REAL_INFO_FIELDS;
 
 const OUTCOMES = [
   { key: 'approved', label: 'Одобрить' },
@@ -221,7 +228,7 @@ function DecisionForm({ app, product, onDecided }) {
   const [amount, setAmount] = useState(requested);
   const [term, setTerm] = useState(app.term_months);
   const [rate, setRate] = useState(defaultRate(product, app.scoring?.grade));
-  const [infoKeys, setInfoKeys] = useState(['monthly_revenue']);
+  const [infoKeys, setInfoKeys] = useState([INFO_FIELDS[0].key]);
   const [infoMessage, setInfoMessage] = useState('Уточните, пожалуйста, данные о выручке');
   const [reasons, setReasons] = useState(REASON_TEMPLATES.approved);
   const [comment, setComment] = useState('');
@@ -237,7 +244,7 @@ function DecisionForm({ app, product, onDecided }) {
       // Подсказка для встречного: 60 % суммы, срок на полгода больше.
       setAmount(Math.max(Number(product?.min_amount || 0), Math.floor((requested * 0.6) / 50000) * 50000));
       setTerm(Math.min(product?.max_term_months || 60, app.term_months + 6));
-      setRate(defaultRate(product, app.scoring?.grade) + 1);
+      setRate(clampRate(product, defaultRate(product, app.scoring?.grade) + 1));
     } else if (key === 'approved') {
       setAmount(requested);
       setTerm(app.term_months);
@@ -256,6 +263,10 @@ function DecisionForm({ app, product, onDecided }) {
       reasons: reasons.split('\n').map((r) => r.trim()).filter(Boolean),
       comment: comment.trim() || null,
     };
+    if (!body.comment) {
+      setErrors({ comment: 'Напишите комментарий: он сохраняется в истории проверок' });
+      return;
+    }
     if (withTerms) {
       body.approved_amount = Number(amount).toFixed(2);
       body.term_months = Number(term);
@@ -353,7 +364,7 @@ function DecisionForm({ app, product, onDecided }) {
         <p className="mt-1 text-xs text-alfa-gray-500">Пишите простым языком, без банковских терминов.</p>
       </div>
       <div className="mt-4">
-        <TextArea label="Внутренний комментарий (клиент не видит)" value={comment} onChange={setComment} rows={2} />
+        <TextArea label="Внутренний комментарий, обязательно (клиент не видит)" value={comment} onChange={setComment} rows={2} error={errors.comment} />
       </div>
 
       {formError && (
@@ -375,7 +386,7 @@ function DecisionForm({ app, product, onDecided }) {
 
 function DecisionSummary({ app }) {
   const d = app.decision;
-  const byOfficer = app.history?.some((h) => h.comment === 'Решение принял кредитный специалист');
+  const byOfficer = d?.source === 'bank' || app.history?.some((h) => h.comment === 'Решение принял кредитный специалист');
   return (
     <section className="rounded-3xl bg-surface p-6">
       <h2 className="text-lg font-bold">Решение</h2>
@@ -513,11 +524,20 @@ function TextArea({ label, value, onChange, rows = 3, error }) {
 
 // --- Вспомогательное ---
 
-// Ставка по умолчанию: базовая ставка продукта плюс надбавка за риск по грейду.
+// Ставка по умолчанию. Настоящий бэк считает «одобрение» только на исходных условиях, то есть по базовой
+// ставке продукта (середина диапазона); любые изменения оформляются встречным предложением.
 function defaultRate(product, grade) {
+  if (!USE_MOCKS && product?.rate_to != null) return (Number(product.rate_from) + Number(product.rate_to)) / 2;
   const base = Number(product?.rate_from ?? 18);
   const extra = { A: 0.5, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6 }[grade] ?? 2;
   return Math.round((base + extra) * 10) / 10;
+}
+
+// Ставка не выходит за диапазон продукта, иначе бэк отклонит решение.
+function clampRate(product, rate) {
+  const lo = Number(product?.rate_from ?? rate);
+  const hi = Number(product?.rate_to ?? rate);
+  return Math.min(hi, Math.max(lo, rate));
 }
 
 function monthsSince(dateStr) {
