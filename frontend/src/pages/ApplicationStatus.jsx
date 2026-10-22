@@ -12,24 +12,26 @@ import AssistantPanel from '../components/AssistantPanel';
 
 const POLL_MS = 2000;
 
-// Шаги трекера. statuses: какие статусы заявки относятся к шагу.
+// Шаги трекера по статусам API v0.4. statuses: какие статусы заявки относятся к шагу.
+// Шаг ручной проверки показываем, только если заявка через неё проходила.
 const STEPS = [
   { title: 'Заявка отправлена', statuses: ['draft', 'submitted'] },
-  { title: 'Проверка данных', statuses: ['checking'] },
-  { title: 'Сведения о бизнесе', statuses: ['enrichment'] },
-  { title: 'Оценка риска', statuses: ['scoring', 'scored', 'manual_review'] },
+  { title: 'Оценка риска', statuses: ['scored'] },
+  { title: 'Проверка специалистом', statuses: ['manual_review'], optional: true },
   { title: 'Решение', statuses: ['approved', 'counter_offer', 'info_requested', 'rejected', 'cancelled'] },
   { title: 'Подписание', statuses: ['signing'] },
   { title: 'Деньги на счёте', statuses: ['issued'] },
 ];
 
+function stepsFor(app) {
+  const reviewed = app.status === 'manual_review' || app.events?.some((e) => e.status === 'manual_review');
+  return STEPS.filter((s) => !s.optional || reviewed);
+}
+
 // Что сейчас происходит, человеческим языком.
 const STATUS_HINTS = {
   draft: 'Заявка сохранена как черновик.',
-  submitted: 'Заявка у нас, начинаем обработку.',
-  checking: 'Проверяем, что все данные на месте.',
-  enrichment: 'Запрашиваем сведения о компании в ЕГРЮЛ/ЕГРИП, налоговой и бюро кредитных историй. Вам ничего делать не нужно.',
-  scoring: 'Оцениваем риск по данным о бизнесе. Обычно это меньше минуты.',
+  submitted: 'Заявка у нас, проверяем данные о компании и оцениваем риск.',
   scored: 'Оценка риска готова, готовим решение.',
   manual_review: 'Заявку смотрит кредитный специалист. Решение появится здесь, страницу можно не обновлять.',
   approved: 'Банк одобрил кредит. Проверьте условия и примите предложение.',
@@ -68,7 +70,7 @@ export default function ApplicationStatus({ application: initial, productName, o
         ← Все продукты
       </button>
       <div className="mt-4 flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-3xl font-bold">Заявка {app.id}</h1>
+        <h1 className="text-3xl font-bold">Заявка № {shortId(app.id)}</h1>
         <span className="text-alfa-gray-500">
           {productName ? `${productName} · ` : ''}
           {formatRub(app.amount)} на {formatMonths(app.term_months)}
@@ -111,18 +113,19 @@ export default function ApplicationStatus({ application: initial, productName, o
 // --- Трекер ---
 
 function Tracker({ app, polling }) {
-  const current = stepIndex(app.status);
+  const steps = stepsFor(app);
+  const current = stepIndex(steps, app.status);
   const finishedBad = app.status === 'rejected' || app.status === 'cancelled';
 
   return (
     <section className="rounded-3xl bg-surface p-6 lg:sticky lg:top-6">
       <h2 className="text-lg font-bold">Ход заявки</h2>
       <ol className="mt-5">
-        {STEPS.map((step, i) => {
+        {steps.map((step, i) => {
           const done = i < current || (i === current && !polling && !finishedBad && app.status === 'issued');
           const active = i === current && !done;
-          const time = stepTime(app.history, step.statuses);
-          const last = i === STEPS.length - 1;
+          const time = stepTime(app.events, step.statuses);
+          const last = i === steps.length - 1;
           return (
             <li key={step.title} className="relative flex gap-4 pb-6 last:pb-0">
               {!last && (
@@ -140,16 +143,16 @@ function Tracker({ app, polling }) {
         })}
       </ol>
 
-      {app.history?.length > 0 && (
+      {app.events?.length > 0 && (
         <details className="mt-6 border-t border-alfa-gray-100 pt-4">
           <summary className="cursor-pointer text-sm font-medium text-alfa-gray-500 hover:text-ink">
             Подробная история
           </summary>
           <ul className="mt-3 space-y-2 text-sm">
-            {app.history.map((h, i) => (
+            {app.events.map((e, i) => (
               <li key={i} className="flex gap-3">
-                <span className="shrink-0 text-alfa-gray-500 tabular-nums">{formatTime(h.at)}</span>
-                <span>{h.comment || STAGES[h.status] || statusLabel(h.status)}</span>
+                <span className="shrink-0 text-alfa-gray-500 tabular-nums">{formatTime(e.created_at)}</span>
+                <span>{STAGES[e.status] || statusLabel(e.status)}</span>
               </li>
             ))}
           </ul>
@@ -180,19 +183,26 @@ function StepDot({ done, active, bad, pulse }) {
 
 // --- Решение и действия клиента ---
 
+// Что может сделать клиент, решает next_action с бэка: accept_or_decline, provide_info, sign,
+// wait_review, submit или none. Статус нужен только для текста и вида панели.
 function Outcome({ app, onChange, onBack }) {
   const d = app.decision;
+  if (app.next_action === 'accept_or_decline') {
+    return app.status === 'counter_offer' ? (
+      <Offer app={app} onChange={onChange} title="Сравните условия" compare />
+    ) : (
+      <Offer app={app} onChange={onChange} title="Условия кредита" />
+    );
+  }
+  if (app.next_action === 'provide_info') return <InfoRequest app={app} onChange={onChange} />;
+  if (app.next_action === 'sign') return <Signing app={app} onChange={onChange} />;
+
   switch (app.status) {
-    case 'approved':
-      return <Offer app={app} onChange={onChange} title="Условия кредита" />;
-    case 'counter_offer':
-      return <Offer app={app} onChange={onChange} title="Сравните условия" compare />;
-    case 'info_requested':
-      return <InfoRequest app={app} onChange={onChange} />;
     case 'rejected':
       return (
         <Panel>
           <h2 className="text-xl font-bold">Почему отказ</h2>
+          <ByOfficer decision={d} />
           <Reasons reasons={d?.reasons} />
           {d?.next_steps && <NextSteps text={d.next_steps} />}
           <button onClick={onBack} className={secondaryButton + ' mt-6'}>
@@ -200,8 +210,6 @@ function Outcome({ app, onChange, onBack }) {
           </button>
         </Panel>
       );
-    case 'signing':
-      return <Signing app={app} onChange={onChange} />;
     case 'issued':
       return (
         <Panel>
@@ -228,15 +236,22 @@ function Outcome({ app, onChange, onBack }) {
           </button>
         </Panel>
       );
-    default:
-      // Заявка в обработке: показываем оценку риска, если она уже есть.
-      return app.scoring ? (
+    case 'manual_review':
+      return (
         <Panel>
-          <h2 className="text-lg font-bold">Предварительная оценка</h2>
-          <p className="mt-1 text-alfa-gray-500">Это ещё не решение банка, оно появится следующим шагом.</p>
-          <Reasons reasons={app.scoring.reasons} />
+          <h2 className="text-lg font-bold">Почему нужна проверка</h2>
+          <Reasons reasons={d?.reasons} />
+          {app.scoring?.reasons?.length > 0 && (
+            <>
+              <h3 className="mt-5 font-semibold">Что учтёт специалист</h3>
+              <Reasons reasons={app.scoring.reasons} />
+            </>
+          )}
+          {d?.next_steps && <NextSteps text={d.next_steps} />}
         </Panel>
-      ) : null;
+      );
+    default:
+      return null;
   }
 }
 
@@ -278,6 +293,7 @@ function Offer({ app, onChange, title, compare = false }) {
       )}
 
       <h3 className="mt-6 font-semibold">Почему такое решение</h3>
+      <ByOfficer decision={d} />
       <Reasons reasons={d.reasons} />
       {d.next_steps && <NextSteps text={d.next_steps} />}
 
@@ -324,7 +340,21 @@ function InfoRequest({ app, onChange }) {
       {app.decision?.next_steps && <NextSteps text={app.decision.next_steps} />}
 
       <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-4">
-        {request.fields.map((f) => (
+        {request.fields.map((f) => f.type === 'boolean' ? (
+          <label key={f.key} className="flex gap-3 items-start cursor-pointer rounded-2xl bg-alfa-gray-50 p-4">
+            <input
+              type="checkbox"
+              checked={values[f.key] === true}
+              onChange={(e) => setValues((prev) => ({ ...prev, [f.key]: e.target.checked }))}
+              className="mt-1 h-5 w-5 accent-alfa-red"
+            />
+            <span>
+              {f.label}
+              {f.required && ' *'}
+              {errors[f.key] && <span className="block mt-1 text-sm text-alfa-red-dark">{errors[f.key]}</span>}
+            </span>
+          </label>
+        ) : (
           <label key={f.key} className="block">
             <span className="text-sm text-alfa-gray-500">
               {f.label}
@@ -351,7 +381,7 @@ function InfoRequest({ app, onChange }) {
           </label>
         ))}
         {error && <ErrorBox>{error}</ErrorBox>}
-        <button type="submit" disabled={loading} className={primaryButton}>
+        <button type="submit" disabled={loading || !requiredFilled(request.fields, values)} className={primaryButton}>
           {loading ? 'Отправляем…' : 'Отправить данные'}
         </button>
       </form>
@@ -364,11 +394,14 @@ function Signing({ app, onChange }) {
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [demoCode] = useState(() => String(Math.floor(1000 + Math.random() * 9000)));
 
   async function handleSubmit(event) {
     event.preventDefault();
     setError('');
+    if (!/^\d{4}$/.test(code)) {
+      setError('Введите код из 4 цифр');
+      return;
+    }
     setLoading(true);
     try {
       onChange(await signApplication(app.id, code));
@@ -384,19 +417,21 @@ function Signing({ app, onChange }) {
       <h2 className="text-xl font-bold">Подписание договора</h2>
       {app.decision && <Terms decision={app.decision} />}
 
-      <div className="mt-6 rounded-2xl bg-alfa-gray-50 p-4">
-        <p className="text-sm text-alfa-gray-500">Код подтверждения (демо, вместо СМС)</p>
-        <p className="mt-1 text-2xl font-bold tracking-[0.3em]">{demoCode}</p>
-      </div>
+      {app.signing_code && (
+        <div className="mt-6 rounded-2xl bg-alfa-gray-50 p-4">
+          <p className="text-sm text-alfa-gray-500">Код подтверждения (демо, вместо СМС)</p>
+          <p className="mt-1 text-2xl font-bold tracking-[0.3em]">{app.signing_code}</p>
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} noValidate className="mt-4 flex flex-wrap gap-3 items-start">
         <input
           inputMode="numeric"
           value={code}
           onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
-          placeholder="Код из 4 цифр"
+          placeholder="Код"
           aria-label="Код подтверждения"
-          className="w-48 rounded-2xl bg-alfa-gray-100 px-4 h-14 text-xl tracking-[0.3em] outline-none border-2 border-transparent focus:border-ink/60 focus:bg-surface"
+          className="w-40 rounded-2xl bg-alfa-gray-100 px-4 h-14 text-xl tracking-[0.3em] placeholder:tracking-normal outline-none border-2 border-transparent focus:border-ink/60 focus:bg-surface"
         />
         <button type="submit" disabled={loading} className={primaryButton}>
           {loading ? 'Подписываем…' : 'Подписать'}
@@ -454,14 +489,26 @@ function Reasons({ reasons }) {
   if (!reasons?.length) return null;
   return (
     <ul className="mt-3 space-y-2">
-      {reasons.map((r) => (
-        <li key={r} className="flex gap-3">
+      {reasons.map((r, i) => (
+        <li key={i} className="flex gap-3">
           <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-alfa-red" />
-          <span>{r}</span>
+          {/* Причины решения приходят строками, причины скоринга объектами { text, detail } */}
+          <span>{typeof r === 'string' ? r : r.text}</span>
         </li>
       ))}
     </ul>
   );
+}
+
+// Обязательные поля дозапроса: флаги документов должны быть отмечены, остальные заполнены.
+function requiredFilled(fields, values) {
+  return fields.every((f) => !f.required || (f.type === 'boolean' ? values[f.key] === true : String(values[f.key] ?? '').trim() !== ''));
+}
+
+// Пометка, что решение принял человек, а не автоматические правила.
+function ByOfficer({ decision }) {
+  if (decision?.source !== 'bank') return null;
+  return <p className="mt-2 text-sm text-alfa-gray-500">Решение принял кредитный специалист банка</p>;
 }
 
 function NextSteps({ text }) {
@@ -483,17 +530,22 @@ function ErrorBox({ children }) {
 
 // --- Вспомогательное ---
 
-function stepIndex(status) {
-  const i = STEPS.findIndex((s) => s.statuses.includes(status));
+function stepIndex(steps, status) {
+  const i = steps.findIndex((s) => s.statuses.includes(status));
   return i === -1 ? 0 : i;
 }
 
-// Время шага: последняя запись истории с одним из статусов шага.
-function stepTime(history = [], statuses) {
-  for (let i = history.length - 1; i >= 0; i--) {
-    if (statuses.includes(history[i].status)) return history[i].at;
+// Время шага: последнее событие с одним из статусов шага.
+function stepTime(events = [], statuses) {
+  for (let i = events.length - 1; i >= 0; i--) {
+    if (statuses.includes(events[i].status)) return events[i].created_at;
   }
   return null;
+}
+
+// UUID длинный, клиенту хватает первых символов.
+function shortId(id) {
+  return String(id).slice(0, 8).toUpperCase();
 }
 
 function formatTime(iso) {

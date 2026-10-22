@@ -7,7 +7,7 @@ const POLL_MS = 3000;
 
 const TABS = [
   { key: 'review', label: 'Ждут решения', statuses: ['manual_review'] },
-  { key: 'progress', label: 'В обработке', statuses: ['submitted', 'checking', 'enrichment', 'scoring', 'scored'] },
+  { key: 'progress', label: 'В обработке', statuses: ['draft', 'submitted', 'scored'] },
   { key: 'client', label: 'Ждут клиента', statuses: ['approved', 'counter_offer', 'info_requested', 'signing'] },
   { key: 'done', label: 'Завершены', statuses: ['issued', 'rejected', 'cancelled'] },
   { key: 'all', label: 'Все', statuses: null },
@@ -98,7 +98,7 @@ export default function BankQueuePage({ products = {}, onOpen }) {
             <p className="font-semibold">Здесь пока пусто</p>
             <p className="mt-1 text-alfa-gray-500">
               {tab === 'review'
-                ? 'Заявок на ручном разборе нет. Для проверки войдите в другой вкладке как клиент review и отправьте заявку.'
+                ? 'Заявок на ручном разборе нет. Для проверки войдите в другой вкладке как demo11 (ООО «Кофеин») и отправьте заявку.'
                 : 'Заявок в этом разделе нет.'}
             </p>
           </div>

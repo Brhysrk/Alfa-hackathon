@@ -14,10 +14,11 @@ export default function AssistantPanel({ title, subtitle, placeholder, suggestio
     const q = text.trim();
     if (!q || loading) return;
     setQuestion('');
+    const history = messages;
     setMessages((m) => [...m, { from: 'user', text: q }]);
     setLoading(true);
     try {
-      const answer = await askAssistant(q, context);
+      const answer = await askAssistant(q, context, history);
       setMessages((m) => [...m, { from: 'assistant', text: answer.text }]);
       onAnswer?.(answer);
     } catch {

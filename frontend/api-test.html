@@ -34,10 +34,11 @@
         ? 'Режим: МОК (VITE_USE_MOCKS=true), бэкенд не нужен'
         : `Режим: настоящий бэкенд (${import.meta.env.VITE_API_URL || 'http://localhost:8000'})`;
 
-      const logins = ['romashka', 'retail', 'nodata', 'newbie', 'review', 'bankrupt', 'offline'];
+      // Демо-учётки API v0.4. Пароль на моках demo, с бэком DEMO_PASSWORD из .env.
+      const logins = Array.from({ length: 12 }, (_, i) => `demo${String(i + 1).padStart(2, '0')}@alfa-demo.test`);
       for (const name of logins) {
         const b = document.createElement('button');
-        b.textContent = name;
+        b.textContent = name.slice(0, 6);
         b.onclick = () => run(name);
         document.getElementById('buttons').append(b);
       }
@@ -45,28 +46,25 @@
       async function run(username) {
         logEl.innerHTML = '';
         try {
-          await api.login(username, 'demo');
+          const password = api.USE_MOCKS ? 'demo' : import.meta.env.VITE_DEMO_PASSWORD || prompt('Пароль демо-учёток (DEMO_PASSWORD)');
+          await api.login(username, password);
           log(`Вошли как ${username}`, 'ok');
 
           const products = await api.getProducts();
           log(`Продукты: ${products.map((p) => p.name).join('; ')}`);
 
+          // Типовая заявка компании из /demo/clients.
+          const company = await api.getMyCompany();
+          log(`Компания: ${company.name}, ИНН ${company.inn}`);
           let app = await api.createApplication({
-            inn: '7712345678',
-            product_id: products[0].id,
-            amount: '1500000.00',
-            term_months: 12,
-            purpose: products[0].purposes?.[0] || 'Закупка товара',
+            inn: company.inn,
+            product_id: company.product_id,
+            amount: String(company.amount),
+            term_months: company.term_months,
+            purpose: company.purpose,
           });
           log(`Создан черновик ${app.id}, статус: ${statusLabel(app.status)}`);
-
-          try {
-            app = await api.submitApplication(app.id);
-          } catch (e) {
-            if (e.status !== 503) throw e;
-            log(`Ошибка 503: ${e.message}. Повторяем отправку`, 'err');
-            app = await api.submitApplication(app.id);
-          }
+          app = await api.submitApplication(app.id);
 
           let last = '';
           while (true) {
@@ -80,8 +78,10 @@
           }
 
           if (app.status === 'info_requested') {
-            log(`Дозапрос: ${app.info_request.message}. Отвечаем 900000`);
-            app = await api.sendInfo(app.id, { monthly_revenue: '900000' });
+            const req = app.info_request ?? app.decision?.info_request;
+            const answers = Object.fromEntries(req.fields.map((f) => [f.key, f.type === 'boolean' ? true : '3000000']));
+            log(`Дозапрос: ${req.message}. Отвечаем ${JSON.stringify(answers)}`);
+            app = await api.sendInfo(app.id, answers);
             last = '';
             while (true) {
               if (app.status !== last) { log(`Статус: ${app.status} (${statusLabel(app.status)})`); last = app.status; }
@@ -101,7 +101,7 @@
           if (app.status === 'approved' || app.status === 'counter_offer') {
             app = await api.acceptOffer(app.id);
             log(`Приняли предложение, статус: ${statusLabel(app.status)}`);
-            app = await api.signApplication(app.id, '1234');
+            app = await api.signApplication(app.id, app.signing_code || '1234');
             log(`Подписали кодом 1234, статус: ${statusLabel(app.status)}`, 'ok');
           }
           log('Готово, сценарий прошёл до конца', 'ok');
