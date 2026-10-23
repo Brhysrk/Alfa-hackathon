@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { login, USE_MOCKS } from '../api/client';
-import { DEMO_ACCOUNTS } from '../api/mock';
 import AlfaLogo from '../components/AlfaLogo';
 import ThemeToggle from '../components/ThemeToggle';
 
@@ -35,19 +34,18 @@ export default function LoginPage({ onLogin }) {
     signIn(username, password);
   }
 
-  // Клик по демо-персонажу подставляет его данные и сразу входит.
-  function signInAs(account) {
+  // Клик по демо-учётке подставляет логин и сразу входит. На моках пароль всегда demo,
+  // с настоящим бэком пароль общий и лежит в .env (DEMO_PASSWORD): его берём из
+  // VITE_DEMO_PASSWORD, если он задан, иначе из поля «Пароль».
+  function pick(account) {
     setUsername(account.username);
-    setPassword('demo');
-    signIn(account.username, 'demo');
-  }
-
-  // С настоящим бэком пароль общий и хранится в .env, поэтому клик подставляет логин
-  // и входит, только если пароль уже введён.
-  function pickReal(account) {
-    setUsername(account.username);
-    if (password) signIn(account.username, password);
-    else setError('Введите пароль демо-учёток (DEMO_PASSWORD из .env) и выберите клиента ещё раз');
+    const pass = USE_MOCKS ? 'demo' : DEMO_PASSWORD || password;
+    if (!pass) {
+      setError('Введите пароль демо-учёток (DEMO_PASSWORD из .env) и выберите учётку ещё раз');
+      return;
+    }
+    setPassword(pass);
+    signIn(account.username, pass);
   }
 
   return (
@@ -125,11 +123,12 @@ export default function LoginPage({ onLogin }) {
             </form>
           </div>
 
-          {USE_MOCKS ? (
-            <DemoAccounts accounts={DEMO_ACCOUNTS} hint="пароль demo" onPick={signInAs} disabled={loading} />
-          ) : (
-            <DemoAccounts accounts={REAL_DEMO_ACCOUNTS} hint="пароль из .env" onPick={pickReal} disabled={loading} />
-          )}
+          <DemoAccounts
+            accounts={DEMO_ACCOUNTS}
+            hint={USE_MOCKS ? 'пароль demo' : 'пароль из .env'}
+            onPick={pick}
+            disabled={loading}
+          />
         </div>
       </main>
     </div>
@@ -154,19 +153,22 @@ function Field({ label, value, onChange, type = 'text', action, ...props }) {
   );
 }
 
-// Демо-учётки настоящего бэка. Исход указан для типовой заявки компании по правилам demo-0.3.0.
-const REAL_DEMO_ACCOUNTS = [
+const DEMO_PASSWORD = import.meta.env.VITE_DEMO_PASSWORD || '';
+
+// Демо-учётки, одинаковые для моков и настоящего бэка (API v0.4).
+// Исход указан для типовой заявки компании, ручной разбор решает сотрудник.
+const DEMO_ACCOUNTS = [
   { username: 'manager01@alfa-demo.test', title: 'Кредитный специалист', role: 'bank' },
   { username: 'demo01@alfa-demo.test', title: 'ООО «Ромашка Логистик»', outcome: 'approved' },
   { username: 'demo02@alfa-demo.test', title: 'ИП Петров А. В.', outcome: 'counter_offer' },
   { username: 'demo03@alfa-demo.test', title: 'ООО «Вектор Строй»', outcome: 'info_requested' },
   { username: 'demo04@alfa-demo.test', title: 'ООО «Гермес Трейд»', outcome: 'rejected' },
-  { username: 'demo05@alfa-demo.test', title: 'ООО «Старт Ап»', outcome: 'stop_factor' },
+  { username: 'demo05@alfa-demo.test', title: 'ООО «Старт Ап»', outcome: 'rejected' },
   { username: 'demo06@alfa-demo.test', title: 'ИП Иванова М. С.', outcome: 'manual_review' },
   { username: 'demo07@alfa-demo.test', title: 'ООО «Эталон Продукт»', outcome: 'approved' },
   { username: 'demo08@alfa-demo.test', title: 'ООО «Техно Маш»', outcome: 'approved' },
   { username: 'demo09@alfa-demo.test', title: 'ИП Сидоров Н. А.', outcome: 'manual_review' },
-  { username: 'demo10@alfa-demo.test', title: 'ООО «Берег»', outcome: 'stop_factor' },
+  { username: 'demo10@alfa-demo.test', title: 'ООО «Берег»', outcome: 'rejected' },
   { username: 'demo11@alfa-demo.test', title: 'ООО «Кофеин»', outcome: 'manual_review' },
   { username: 'demo12@alfa-demo.test', title: 'ИП Козлова А. Д.', outcome: 'info_requested' },
 ];
@@ -175,7 +177,7 @@ function DemoAccounts({ accounts, hint, onPick, disabled }) {
   return (
     <section className="mt-6">
       <h3 className="text-sm font-semibold text-alfa-gray-500 uppercase tracking-wide">
-        Демо-клиенты · {hint}
+        Демо-учётки · {hint}
       </h3>
       <div className="mt-3 grid gap-2">
         {accounts.map((account) => (
@@ -206,7 +208,6 @@ const OUTCOME_LABELS = {
   info_requested: 'Дозапрос',
   rejected: 'Отказ',
   manual_review: 'Ручной разбор',
-  stop_factor: 'Стоп-фактор',
   bank: 'Сотрудник банка',
 };
 
@@ -216,7 +217,6 @@ const OUTCOME_STYLES = {
   info_requested: 'bg-sky-100 text-sky-800 dark:bg-sky-500/15 dark:text-sky-300',
   rejected: 'bg-alfa-red/10 text-alfa-red-dark',
   manual_review: 'bg-violet-100 text-violet-800 dark:bg-violet-500/15 dark:text-violet-300',
-  stop_factor: 'bg-alfa-gray-100 text-alfa-gray-500',
   bank: 'bg-alfa-black text-white',
 };
 
