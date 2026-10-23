@@ -98,7 +98,8 @@ class DecisionEngine:
             approved = Decimal(lo) / 100
             candidate = SimpleNamespace(id=application.id, inn=application.inn,
                 product_id=product["id"], amount=approved, term_months=months,
-                purpose=application.purpose, provided_info=getattr(application, "provided_info", {}))
+                purpose=application.purpose, provided_info=getattr(application, "provided_info", {}),
+                snapshot=getattr(application, "snapshot", None))
             offer_features, offer_result = scorer.score(candidate)
             if offer_result["grade"] not in p["approved_grades"]:
                 return outcome("manual_review", ["Новые условия требуют дополнительной проверки риска"])

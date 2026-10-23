@@ -24,26 +24,25 @@ def valid_inn(value):
 
 class ApplicationCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    inn: str
+    # Компания определяется входом клиента. ИНН можно передать только свой, чужой даёт 403.
+    inn: str | None = None
     product_id: str = Field(min_length=1, max_length=40)
     amount: Amount
     term_months: int = Field(strict=True, ge=1, le=120)
     purpose: str = Field(min_length=1, max_length=500)
-    _inn = field_validator("inn")(valid_inn)
-
-
-class ApplicationPatch(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    inn: str | None = None
-    product_id: str | None = Field(default=None, min_length=1, max_length=40)
-    amount: Amount | None = None
-    term_months: int | None = Field(default=None, strict=True, ge=1, le=120)
-    purpose: str | None = Field(default=None, min_length=1, max_length=500)
 
     @field_validator("inn")
     @classmethod
     def check_inn(cls, v):
         return valid_inn(v) if v is not None else v
+
+
+class ApplicationPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    product_id: str | None = Field(default=None, min_length=1, max_length=40)
+    amount: Amount | None = None
+    term_months: int | None = Field(default=None, strict=True, ge=1, le=120)
+    purpose: str | None = Field(default=None, min_length=1, max_length=500)
 
 
 class Login(BaseModel):
@@ -64,6 +63,23 @@ class EventOut(BaseModel):
     created_at: datetime
 
 
+class SubmitIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    consent_bki: bool = False
+
+
+class StepOut(BaseModel):
+    step: str
+    status: Literal["ok", "failed"]
+    text: str
+    started_at: datetime
+    finished_at: datetime
+
+
+class BankStepOut(StepOut):
+    details: dict
+
+
 class ApplicationOut(BaseModel):
     id: str
     owner_id: str
@@ -80,6 +96,7 @@ class ApplicationOut(BaseModel):
     events: list[EventOut]
     info_request: dict | None = None
     signing_code: str | None = None
+    steps: list[StepOut] = []
 
 
 class AdditionalInfo(BaseModel):
@@ -174,6 +191,38 @@ class BankApplicationOut(ApplicationOut):
     client: dict
     enrichment: dict
     reviews: list[BankReviewOut]
+    steps: list[BankStepOut] = []
+    sources: list[dict] = []
+    consents: list[dict] = []
+
+
+class MeCompany(BaseModel):
+    client_id: str
+    inn: str
+    name: str
+    legal_form: str
+    registered_at: str
+    okved_main: str
+    representative: dict
+
+
+class MeOut(BaseModel):
+    login: str
+    role: Literal["client", "bank"]
+    company: MeCompany | None
+    last_request: dict | None
+    consents: dict
+
+
+class OfferOut(BaseModel):
+    product_id: str
+    name: str
+    eligible: bool
+    available_amount: str | None
+    reference_term_months: int
+    rate_from: float
+    reason: str | None
+    basis: str
 class AssistantMessage(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     role: Literal["user", "assistant"]

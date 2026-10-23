@@ -5,19 +5,41 @@ from fastapi import Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from .catalog import money
-from .models import Application, ApplicationInfo, BankReview, Evaluation, Event
+from .models import Application, ApplicationInfo, BankReview, Consent, Evaluation, Event, SourceResponse
+from .pipeline.runner import PROCESSING
+from .pipeline.snapshot import attempts_by_source, load_snapshot
 from .schemas import BankApplicationOut, BankDecision, BankQueueItem
-from .scoring import CompanyNotFound, ScoringUnavailable
+from .scoring import ScoringUnavailable
 
-STATUSES = {"draft", "submitted", "scored", "manual_review", "approved", "counter_offer",
-            "info_requested", "rejected", "signing", "issued", "cancelled"}
+STATUSES = {"draft", "scored", "manual_review", "approved", "counter_offer",
+            "info_requested", "rejected", "signing", "issued", "cancelled", *PROCESSING}
 STEPS = {"approved": "Примите условия, чтобы перейти к подписанию",
          "counter_offer": "Проверьте новые условия и примите предложение либо откажитесь",
          "info_requested": "Дополните данные и отправьте их на повторную оценку",
          "rejected": "Посмотрите причины решения и условия других продуктов"}
 
 
-def install_bank_routes(app, *, db, employee, catalog, companies, decisions, scoring, view, latest, utc):
+def company_card(inn, snapshot):
+    """Сведения о компании для карточки сотрудника: из снимка заявки, а не из живых источников."""
+    crm = snapshot.get("crm") if snapshot.has("crm") else None
+    client = {"name": crm.company.name if crm else None, "inn": inn,
+              "type": None if crm is None else ("OOO" if crm.company.legal_form == "ООО" else "IP")}
+    enrichment = {}
+    if snapshot.has("egrul"):
+        e = snapshot.get("egrul")
+        enrichment["egrul"] = {"status": e.status.text, "registered_at": e.registered_at, "okved": e.okved_main,
+                               "region": e.address.region, "liquidation": e.liquidation_in_progress}
+    if snapshot.has("fns"):
+        f = snapshot.get("fns")
+        enrichment["fns"] = {"revenue_last_year": money(f.statements.revenue), "tax_debt": money(f.tax_debt.amount),
+                             "employees": f.employees}
+    if snapshot.has("bki"):
+        b = snapshot.get("bki").summary
+        enrichment["bki"] = {"active_loans": b.obligations, "overdue_days_max": b.max_dpd, "requests_30d": b.inquiries_30d}
+    return {"client": client, "enrichment": enrichment}
+
+
+def install_bank_routes(app, *, db, employee, catalog, pipeline, decisions, scoring, view, latest, utc):
     def get_item(session, application_id, lock=False):
         query = select(Application).where(Application.id == application_id)
         item = session.scalar(query.with_for_update() if lock else query)
@@ -28,16 +50,17 @@ def install_bank_routes(app, *, db, employee, catalog, companies, decisions, sco
     def updated_at(item):
         return max([utc(item.created_at), *(utc(e.created_at) for e in item.events)])
 
-    def company_card(inn):
-        try:
-            return companies.bank_card(inn)
-        except (CompanyNotFound, OSError, ValueError, KeyError, TypeError) as exc:
-            raise HTTPException(503, "Данные компании временно недоступны") from exc
-
     def detail_view(session, item):
         reviews = session.scalars(select(BankReview).where(BankReview.application_id == item.id)
                                   .order_by(BankReview.id)).all()
-        return {**view(session, item), "updated_at": updated_at(item), **company_card(item.inn),
+        consents = session.scalars(select(Consent).where(Consent.application_id == item.id).order_by(Consent.given_at)).all()
+        steps = [{"step": s.step, "status": s.status, "text": s.summary["text"], "details": s.details,
+                  "started_at": utc(s.started_at), "finished_at": utc(s.finished_at)}
+                 for s in pipeline.last_run(session, item.id)]
+        return {**view(session, item), "updated_at": updated_at(item), **company_card(item.inn, load_snapshot(session, item.id)),
+                "steps": steps, "sources": [{**s, "attempts": [{**a, "requested_at": utc(a["requested_at"])} for a in s["attempts"]]}
+                                            for s in attempts_by_source(session, item.id)],
+                "consents": [{"kind": c.kind, "text_version": c.text_version, "given_at": utc(c.given_at)} for c in consents],
                 "reviews": [{"employee_id": r.employee_id, "comment": r.comment, "outcome": r.outcome,
                              "evaluation_id": r.evaluation_id, "created_at": utc(r.created_at)} for r in reviews]}
 
@@ -50,9 +73,17 @@ def install_bank_routes(app, *, db, employee, catalog, companies, decisions, sco
             if not statuses <= STATUSES:
                 raise HTTPException(422, "Unknown application status")
             query = query.where(Application.status.in_(statuses))
+        else:  # чужие черновики банку не видны, пока клиент не отправил заявку
+            query = query.where(Application.status != "draft")
         items = session.scalars(query.order_by(Application.created_at.desc(), Application.id)
                                .limit(limit).offset(offset)).all()
-        return [{"id": item.id, "client_name": company_card(item.inn)["client"]["name"], "inn": item.inn,
+        names = {}
+        if items:
+            rows = session.scalars(select(SourceResponse).where(
+                SourceResponse.application_id.in_([i.id for i in items]), SourceResponse.source == "crm",
+                SourceResponse.status == "ok")).all()
+            names = {r.application_id: r.response["company"]["name"] for r in rows}
+        return [{"id": item.id, "client_name": names.get(item.id, f"ИНН {item.inn}"), "inn": item.inn,
                  "product_id": catalog.get(item.product_id)["id"], "amount": str(item.amount),
                  "term_months": item.term_months, "status": item.status,
                  "grade": item.scoring.result["grade"] if item.scoring else None,
@@ -90,7 +121,8 @@ def install_bank_routes(app, *, db, employee, catalog, companies, decisions, sco
                 if (data.outcome == "counter_offer") != changed:
                     raise ValueError("Изменённые условия требуют counter_offer, исходные условия требуют approved")
                 offer = SimpleNamespace(id=item.id, inn=item.inn, product_id=product_id, amount=data.approved_amount,
-                    term_months=data.term_months, annual_rate=data.rate / 100, purpose=item.purpose, provided_info=info)
+                    term_months=data.term_months, annual_rate=data.rate / 100, purpose=item.purpose, provided_info=info,
+                    snapshot=load_snapshot(session, item.id))
                 features, result = scoring.score(offer)
                 decisions.validate_manual_offer(offer, features, result)
             except (KeyError, ValueError) as exc:
@@ -111,7 +143,7 @@ def install_bank_routes(app, *, db, employee, catalog, companies, decisions, sco
                                comment=data.comment, outcome=data.outcome))
         item.status = data.outcome
         item.events.append(Event(status=item.status))
-        # Render before commit so missing enrichment cannot report an error after saving a decision.
+        # Render before commit so a rendering error cannot report a failure after saving a decision.
         session.flush()
         response = detail_view(session, item)
         session.commit()

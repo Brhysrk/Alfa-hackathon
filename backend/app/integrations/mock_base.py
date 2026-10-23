@@ -20,23 +20,25 @@ class MockStore:
              "bki": "bki_summary", "turnover": "account_turnover_monthly", "applications": "applications",
              "obligations": "bki_obligations"}
 
+    _cache = {}  # таблицы читаются один раз на каталог данных: их делят все экземпляры (приложения и тесты)
+    _cache_lock = RLock()
+
     def __init__(self, data_dir):
         self.data_dir = Path(data_dir)
-        self._tables = None
-        self._lock = RLock()
         self._logins = None
 
     @property
     def tables(self):
-        with self._lock:
-            if self._tables is None:
+        with self._cache_lock:
+            key = str(self.data_dir.resolve())
+            if key not in self._cache:
                 read = lambda name: pd.read_csv(self.data_dir / f"{name}.csv",  # noqa: E731
                                                 dtype={"inn": str, "applicant_inn_input": str, "okved": str})
-                tables = {key: read(name) for key, name in self.FILES.items()}
+                tables = {name: read(file) for name, file in self.FILES.items()}
                 tables["applications"] = tables["applications"].drop_duplicates("inn")
                 # sort_index(kind="stable") сохраняет порядок строк внутри ИНН: месяцы идут как в файле
-                self._tables = {key: frame.set_index("inn").sort_index(kind="stable") for key, frame in tables.items()}
-            return self._tables
+                self._cache[key] = {name: frame.set_index("inn").sort_index(kind="stable") for name, frame in tables.items()}
+            return self._cache[key]
 
     def row(self, table, inn):
         frame = self.tables[table]
@@ -55,7 +57,7 @@ class MockStore:
     @property
     def logins(self):
         """Логин -> ИНН: связь пользователя интернет-банка с компанией (демо-персонажи)."""
-        with self._lock:
+        with self._cache_lock:
             if self._logins is None:
                 records = json.loads((self.data_dir / "demo_personas.json").read_text(encoding="utf-8"))
                 self._logins = {r["login"]: r["inn"] for r in records}

@@ -49,6 +49,13 @@ class CrmQuestionnaire(BaseModel):
     declared_revenue: float
 
 
+class CrmLastRequest(BaseModel):
+    product_id: str
+    amount: float
+    term_months: int
+    purpose: str
+
+
 class CrmProfile(BaseModel):
     login: str
     client_id: str
@@ -56,6 +63,7 @@ class CrmProfile(BaseModel):
     representative: CrmRepresentative
     questionnaire: CrmQuestionnaire
     documents: CrmDocuments
+    last_request: CrmLastRequest | None = None
 
 
 # --- ЕГРЮЛ / ЕГРИП ---

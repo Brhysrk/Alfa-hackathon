@@ -8,12 +8,14 @@ from sqlalchemy.orm import Session
 from app.main import create_app
 from app.catalog import Catalog, annuity
 from app.decisions import DecisionEngine
+from app.integrations.mock_base import MockStore
 from app.models import Base, BankReview, Evaluation
-from app.scoring import CompanyData, ScorecardAdapter, ScoringUnavailable
-from test_api import settings, auth, create, submit, PAYLOAD
+from app.scoring import ScorecardAdapter, ScoringUnavailable
+from golden_flow import PERSONAS
+from helpers import MANAGER, PAYLOAD, auth, create, submit, payload, as_persona, snapshot_for, spy_integrations
 
-MANAGER = "manager01@alfa-demo.test"
-REVIEW = {**PAYLOAD, "inn": "5499900114", "amount": "4000000.00", "term_months": 18}
+BORDERLINE = PERSONAS["borderline"]["login"]
+REVIEW = payload("borderline")  # 4 000 000 ₽ на 18 месяцев, уходит на ручной разбор
 APPROVE = {"outcome": "approved", "approved_amount": "4000000.00", "term_months": 18,
            "rate": 22.5, "reasons": ["Сведения проверены кредитным специалистом"],
            "comment": "Внутренняя проверка оборота завершена"}
@@ -23,7 +25,7 @@ INFO = {"message": "Подтвердите выписку", "fields": [
 
 def test_roles_and_route_isolation(settings):
     with TestClient(create_app(settings)) as c:
-        client, bank = auth(c), auth(c, MANAGER)
+        client, bank = auth(c, BORDERLINE), auth(c, MANAGER)
         for username, role in [("demo01@alfa-demo.test", "client"), (MANAGER, "bank")]:
             assert c.post('/auth/login', json={'username': username, 'password': 'test-password-long'}).json()['role'] == role
         assert c.post('/auth/login', json={'username': MANAGER, 'password': 'wrong'}).status_code == 401
@@ -46,14 +48,15 @@ def test_roles_and_route_isolation(settings):
 
 def test_queue_filters_pagination_and_enrichment(settings):
     with TestClient(create_app(settings)) as c:
-        first, second, bank = auth(c), auth(c, 'demo02@alfa-demo.test'), auth(c, MANAGER)
-        draft = create(c, first)
-        review_url, review = submit(c, first, REVIEW)
-        _, approved = submit(c, second, {**PAYLOAD, 'inn': '0299900083'})
+        bank = auth(c, MANAGER)
+        draft = create(c, auth(c))
+        review_url, review, _ = as_persona(c, 'borderline')
+        _, approved, first = as_persona(c, 'investment')
         queue = c.get('/bank/applications', headers=bank).json()
-        assert len(queue) == 3 and queue[0]['id'] == approved['id']
-        assert queue[0]['inn'] == '0299900083'
-        assert queue[-1]['id'] == draft.split('/')[-1] and queue[-1]['grade'] is None
+        assert [a['id'] for a in queue] == [approved['id'], review['id']]  # черновик банку не виден
+        assert queue[0]['inn'] == PERSONAS['investment']['payload']['inn'] and queue[0]['client_name'] == 'ООО «Техно Маш»'
+        drafts = c.get('/bank/applications?status=draft', headers=bank).json()
+        assert [a['id'] for a in drafts] == [draft.split('/')[-1]] and drafts[0]['grade'] is None
         filtered = c.get('/bank/applications?status=manual_review,approved', headers=bank).json()
         assert {a['id'] for a in filtered} == {review['id'], approved['id']}
         assert c.get('/bank/applications?limit=1&offset=1', headers=bank).json() == [queue[1]]
@@ -61,18 +64,38 @@ def test_queue_filters_pagination_and_enrichment(settings):
             assert c.get('/bank/applications?' + query, headers=bank).status_code == 422
         detail = c.get('/bank' + review_url, headers=bank).json()
         assert detail['client']['inn'] == REVIEW['inn'] and detail['client']['type'] == 'OOO'
-        raw = CompanyData(settings).subset(REVIEW['inn'])
-        assert Decimal(detail['enrichment']['fns']['revenue_last_year']) == Decimal(str(raw['financials'].iloc[0].revenue))
-        assert detail['enrichment']['bki']['requests_30d'] == int(raw['bki'].iloc[0].inquiries_30d)
+        raw = MockStore(settings.data_dir)
+        assert Decimal(detail['enrichment']['fns']['revenue_last_year']) == Decimal(str(raw.row('financials', REVIEW['inn']).revenue))
+        assert detail['enrichment']['bki']['requests_30d'] == int(raw.row('bki', REVIEW['inn']).inquiries_30d)
         assert detail['reviews'] == [] and detail['updated_at'] >= detail['created_at']
-        assert CompanyData(settings).bank_card('269990000990')['enrichment']['egrul']['okved'] == '01.11'
-        assert c.get('/applications/' + approved['id'], headers=first).status_code == 404
+        assert c.get('/applications/' + approved['id'], headers=auth(c, BORDERLINE)).status_code == 404
+
+
+def test_card_shows_the_stored_snapshot_pipeline_log_and_consent(settings):
+    integrations, calls, _ = spy_integrations(settings)
+    with TestClient(create_app(settings, integrations=integrations)) as c:
+        url, item, _ = as_persona(c, 'seasonal')
+        made = len(calls)
+        bank = auth(c, MANAGER)
+        detail = c.get('/bank' + url, headers=bank).json()
+        again = c.get('/bank' + url, headers=bank).json()
+        assert len(calls) == made and again == detail  # карточка читает снимок и не ходит в источники
+        assert detail['enrichment']['egrul']['okved'] == '01.11'
+        assert [s['source'] for s in detail['sources']] == ['crm', 'egrul', 'fns', 'courts', 'abs_turnover', 'bki']
+        assert all(s['attempts'][-1]['status'] == 'ok' and s['response'] for s in detail['sources'])
+        assert [s['step'] for s in detail['steps']] == ['checking', 'enrichment', 'scoring', 'decision']
+        assert all(isinstance(s['details'], dict) for s in detail['steps'])
+        assert detail['steps'][1]['details']['sources'][0]['source'] == 'crm'
+        assert detail['steps'][2]['details']['grade'] == item['scoring']['grade']
+        assert detail['consents'][0]['kind'] == 'bki_request' and detail['consents'][0]['text_version']
+        public = c.get(url, headers=auth(c, PERSONAS['seasonal']['login'])).json()
+        assert all('details' not in s for s in public['steps'])
 
 
 @pytest.mark.parametrize('outcome', ['approved', 'counter_offer', 'info_requested', 'rejected'])
 def test_bank_decisions_client_visibility_and_restart(settings, outcome):
     with TestClient(create_app(settings)) as c:
-        client, bank = auth(c), auth(c, MANAGER)
+        client, bank = auth(c, BORDERLINE), auth(c, MANAGER)
         url, original = submit(c, client, REVIEW)
         body = {**APPROVE, 'outcome': outcome}
         if outcome == 'counter_offer':
@@ -115,7 +138,7 @@ def test_bank_decisions_client_visibility_and_restart(settings, outcome):
             assert c.post(url + '/accept', headers=client).status_code == 409
         final = c.get(url, headers=client).json()
     with TestClient(create_app(settings)) as c:
-        assert c.get(url, headers=auth(c)).json() == final
+        assert c.get(url, headers=auth(c, BORDERLINE)).json() == final
         assert c.get('/bank' + url, headers=auth(c, MANAGER)).json()['reviews'][0]['comment'] == APPROVE['comment']
 
 
@@ -128,7 +151,7 @@ def test_bank_decisions_client_visibility_and_restart(settings, outcome):
 ])
 def test_invalid_bank_decisions_leave_no_trace(settings, changes):
     with TestClient(create_app(settings)) as c:
-        client, bank = auth(c), auth(c, MANAGER)
+        client, bank = auth(c, BORDERLINE), auth(c, MANAGER)
         url, original = submit(c, client, REVIEW)
         r = c.post('/bank' + url + '/decision', headers=bank, json={**APPROVE, **changes})
         assert r.status_code == 422, r.text
@@ -145,7 +168,7 @@ def test_invalid_bank_decisions_leave_no_trace(settings, changes):
 ])
 def test_info_request_rejects_unsupported_fields(settings, field):
     with TestClient(create_app(settings)) as c:
-        client, bank = auth(c), auth(c, MANAGER)
+        client, bank = auth(c, BORDERLINE), auth(c, MANAGER)
         url, _ = submit(c, client, REVIEW)
         body = {'outcome': 'info_requested', 'comment': 'Запрошены сведения', 'reasons': ['Нужно уточнение'],
                 'info_request': {'message': 'Предоставьте данные', 'fields': [field]}}
@@ -155,14 +178,14 @@ def test_info_request_rejects_unsupported_fields(settings, field):
 def test_bank_model_failure_rolls_back(settings):
     class FailAfterFirst:
         def __init__(self):
-            self.real = ScorecardAdapter(settings, Catalog(f'{settings.data_dir}/products.csv'), CompanyData(settings))
+            self.real = ScorecardAdapter(settings, Catalog(f'{settings.data_dir}/products.csv'))
             self.calls = 0
         def score(self, request):
             self.calls += 1
             if self.calls > 1: raise ScoringUnavailable('Test failure')
             return self.real.score(request)
     with TestClient(create_app(settings, FailAfterFirst())) as c:
-        client, bank = auth(c), auth(c, MANAGER)
+        client, bank = auth(c, BORDERLINE), auth(c, MANAGER)
         url, original = submit(c, client, REVIEW)
         assert c.post('/bank' + url + '/decision', headers=bank, json=APPROVE).status_code == 503
         assert c.get(url, headers=client).json() == original
@@ -172,8 +195,8 @@ def test_bank_model_failure_rolls_back(settings):
 @pytest.mark.parametrize('change', ['hard_stop', 'overdue', 'documents', 'age', 'revenue', 'grade', 'pti'])
 def test_manual_approval_cannot_bypass_risk_limits(settings, change):
     catalog = Catalog(f'{settings.data_dir}/products.csv')
-    adapter = ScorecardAdapter(settings, catalog, CompanyData(settings))
-    request = SimpleNamespace(id='manual-limit', **{**REVIEW, 'amount': Decimal(REVIEW['amount'])})
+    adapter = ScorecardAdapter(settings, catalog)
+    request = SimpleNamespace(id='manual-limit', snapshot=snapshot_for(settings, 'borderline'), **{**REVIEW, 'amount': Decimal(REVIEW['amount'])})
     features, result = adapter.score(request)
     if change == 'hard_stop': features['in_liquidation'] = True
     if change == 'overdue': features['dpd90_count'] = 1

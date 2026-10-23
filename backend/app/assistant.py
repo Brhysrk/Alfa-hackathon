@@ -1,9 +1,11 @@
+import csv
 import json
 import logging
 import re
 import secrets
 import urllib.request
 from decimal import Decimal
+from pathlib import Path
 from .catalog import annuity
 from .schemas import valid_inn
 
@@ -59,6 +61,13 @@ THINK = re.compile(r"<think>.*?</think>", re.S)
 def rub(value):
     text = f"{Decimal(str(value)).quantize(Decimal('0.01')):,.2f}".replace(",", " ").replace(".", ",")
     return text.removesuffix(",00") + " ₽"
+
+
+def read_company_names(data_dir):
+    """Названия всех компаний базы: по ним ассистент отсекает вопросы и ответы о чужих клиентах."""
+    with (Path(data_dir) / "companies.csv").open(encoding="utf-8", newline="") as file:
+        for row in csv.DictReader(file):
+            yield row["name"]
 
 
 def name_token(name):

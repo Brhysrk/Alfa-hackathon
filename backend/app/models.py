@@ -70,3 +70,43 @@ class BankReview(Base):
     comment: Mapped[str] = mapped_column(String(2000))
     outcome: Mapped[str] = mapped_column(String(20))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class SourceResponse(Base):
+    """Одна попытка запроса к источнику данных. Последний успешный ответ каждого источника — снимок заявки."""
+    __tablename__ = "source_responses"
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    application_id: Mapped[str] = mapped_column(ForeignKey("applications.id"), index=True)
+    source: Mapped[str] = mapped_column(String(20))
+    attempt: Mapped[int]
+    status: Mapped[str] = mapped_column(String(20))  # ok | timeout | unavailable | not_found
+    request: Mapped[dict] = mapped_column(JSON)
+    response: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    duration_ms: Mapped[int]
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class PipelineStep(Base):
+    """Журнал конвейера: что сделала система по заявке. summary видит клиент, details только банк."""
+    __tablename__ = "pipeline_steps"
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    application_id: Mapped[str] = mapped_column(ForeignKey("applications.id"), index=True)
+    run_id: Mapped[str] = mapped_column(String(36))
+    step: Mapped[str] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(10))  # ok | failed
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    summary: Mapped[dict] = mapped_column(JSON)
+    details: Mapped[dict] = mapped_column(JSON)
+
+
+class Consent(Base):
+    """Согласие клиента на запрос в бюро кредитных историй."""
+    __tablename__ = "consents"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    application_id: Mapped[str] = mapped_column(ForeignKey("applications.id"), index=True)
+    owner_id: Mapped[str] = mapped_column(String(80))
+    kind: Mapped[str] = mapped_column(String(20))
+    text_version: Mapped[str] = mapped_column(String(20))
+    given_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

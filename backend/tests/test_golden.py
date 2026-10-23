@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from app.main import create_app
 from golden_flow import PERSONAS, run_persona
-from test_api import settings  # noqa: F401 - фикстура
+from helpers import PASSWORD
 
 GOLDEN = json.loads((Path(__file__).parent / "golden/personas.json").read_text(encoding="utf-8"))
 
@@ -19,7 +19,7 @@ def test_golden_covers_all_personas():
 
 
 @pytest.mark.parametrize("key", sorted(PERSONAS))
-def test_persona_matches_golden(settings, key):  # noqa: F811
+def test_persona_matches_golden(settings, key):
     with TestClient(create_app(settings)) as client:
-        actual = json.loads(json.dumps(run_persona(client, settings.demo_password, key)))
+        actual = json.loads(json.dumps(run_persona(client, PASSWORD, key)))
     assert actual == GOLDEN[key]

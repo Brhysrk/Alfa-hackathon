@@ -6,35 +6,11 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.main import create_app
-from app.config import Settings
 from app.catalog import Catalog, annuity
-from app.models import Evaluation, Application, Event, ScoringResult, ApplicationInfo, Base
-from app.scoring import ScorecardAdapter, CompanyData, ScoringUnavailable, FEATURES
-
-PAYLOAD = {"inn": "1699900019", "product_id": "OBOR", "amount": "10000000.00", "term_months": 24, "purpose": "Закупка материалов"}
-
-@pytest.fixture
-def settings(tmp_path):
-    return Settings(f"sqlite:///{tmp_path}/test.db", "s" * 40, "test-password-long")
-
-
-def auth(client, username="demo01@alfa-demo.test"):
-    response = client.post("/auth/login", json={"username": username, "password": "test-password-long"})
-    assert response.status_code == 200
-    return {"Authorization": "Bearer " + response.json()["access_token"]}
-
-
-def create(client, headers, payload=PAYLOAD):
-    response = client.post("/applications", headers=headers, json=payload)
-    assert response.status_code == 201, response.text
-    return f"/applications/{response.json()['id']}"
-
-
-def submit(client, headers, payload=PAYLOAD):
-    url = create(client, headers, payload)
-    response = client.post(url + "/submit", headers=headers)
-    assert response.status_code == 200, response.text
-    return url, response.json()
+from app.models import Evaluation, Application, Event, ScoringResult, ApplicationInfo, SourceResponse, Base
+from app.scoring import ScorecardAdapter, ScoringUnavailable, FEATURES, load_module
+from golden_flow import PERSONAS, evaluations, info_answer
+from helpers import PASSWORD, PAYLOAD, CONSENT, auth, create, submit, payload, as_persona, snapshot_for
 
 
 def test_full_lifecycle_and_restart(settings):
@@ -42,12 +18,13 @@ def test_full_lifecycle_and_restart(settings):
         h = auth(c)
         url = create(c, h)
         assert c.patch(url, headers=h, json={"purpose": "Новая цель"}).status_code == 200
-        result = c.post(url + "/submit", headers=h).json()
+        result = c.post(url + "/submit", headers=h, json=CONSENT).json()
         assert result["status"] == "approved" and result["scoring"]["score"] == 648
         assert result["next_action"] == "accept_or_decline"
         assert result["decision"]["policy_status"] == "demo_draft"
-        assert [e["status"] for e in result["events"]] == ["draft", "submitted", "scored", "approved"]
+        assert [e["status"] for e in result["events"]] == ["draft", "submitted", "checking", "enrichment", "scoring", "scored", "approved"]
         assert c.post(url + "/submit", headers=h).json() == result
+        assert c.post(url + "/submit", headers=h, json=CONSENT).json() == result
         assert c.patch(url, headers=h, json={"amount": "2000000"}).status_code == 409
         assert c.post(url + "/sign", headers=h, json={"code": "1234"}).status_code == 409
         accepted = c.post(url + "/accept", headers=h).json()
@@ -69,16 +46,12 @@ def test_all_real_personas_and_catalog(settings):
         "liquidation": "rejected", "young_ip": "manual_review", "taxdebt": "approved", "investment": "approved",
         "seasonal": "manual_review", "shell": "rejected", "borderline": "manual_review", "inconsistent": "info_requested"}
     with TestClient(create_app(settings)) as c:
-        h = auth(c)
         assert {p["id"] for p in c.get('/products').json()} == {"OBOR", "INV", "OVD", "EXP"}
-        clients = c.get('/demo/clients', headers=h).json()
-        assert len(clients) == 12
-        for persona in clients:
-            url, result = submit(c, h, {k: persona[k] for k in PAYLOAD})
-            assert result["status"] == expected[persona["key"]]
+        assert set(expected) == set(PERSONAS)
+        for key in PERSONAS:
+            url, result, h = as_persona(c, key)
+            assert result["status"] == expected[key], key
             assert result["decision"]["reasons"] and result["decision"]["next_steps"]
-            if persona["key"] == "investment":
-                assert c.get('/companies/0299900083', headers=h).json()["inn"] == "0299900083"
             if result["status"] == "counter_offer":
                 d = result["decision"]
                 assert Decimal(d["approved_amount"]) < Decimal(result["amount"])
@@ -92,9 +65,11 @@ def test_all_real_personas_and_catalog(settings):
 
 
 def test_dynamic_amount_term_and_external_feature_parity(settings):
+    """Признаки по снимку источников совпадают с расчётом build_features по исходным таблицам."""
     catalog = Catalog(f'{settings.data_dir}/products.csv')
-    adapter = ScorecardAdapter(settings, catalog, CompanyData(settings))
-    app = SimpleNamespace(id='test', **{**PAYLOAD, 'amount': Decimal('5000000')})
+    adapter = ScorecardAdapter(settings, catalog)
+    snapshot = snapshot_for(settings, "ideal")
+    app = SimpleNamespace(id='test', snapshot=snapshot, **{**PAYLOAD, 'amount': Decimal('5000000')})
     small, result = adapter.score(app)
     app.amount = Decimal('10000000')
     large, result2 = adapter.score(app)
@@ -104,39 +79,34 @@ def test_dynamic_amount_term_and_external_feature_parity(settings):
     assert small['new_payment'] != large['new_payment'] != longer['new_payment']
     assert result2['score'] == 648 and result['model_version'] != 'TEST-ONLY'
     import pandas as pd
-    from app.scoring import load_module
-    sub = adapter.data.subset(app.inn)
-    sub['applications'] = pd.DataFrame([{'application_id':'direct','inn':app.inn,'app_date':settings.demo_date,
+    module = load_module('direct_features', f'{settings.ml_scoring_dir}/features.py')
+    tables = {k: v[v.inn == app.inn].copy() for k, v in module.load_tables(module.SYN).items()}
+    tables['applications'] = pd.DataFrame([{'application_id':'direct','inn':app.inn,'app_date':settings.demo_date,
         'product_id':'OBOR','amount':float(app.amount),'term_m':36,'new_payment':float(annuity(app.amount, catalog.rate('OBOR'),36)),
         'has_bank_statement':True,'has_financial_statements':True}])
-    row = load_module('direct_features', f'{settings.ml_scoring_dir}/features.py').build_features(sub).iloc[0]
+    row = module.build_features(tables).iloc[0]
     for name in FEATURES:
         assert longer[name] == pytest.approx(float(row[name]))
 
 
 def test_info_reassessment_and_audit(settings):
     with TestClient(create_app(settings)) as c:
-        h = auth(c)
-        personas = {p['key']:p for p in c.get('/demo/clients',headers=h).json()}
-        p = personas['nodocs']
-        url, first = submit(c,h,{k:p[k] for k in PAYLOAD})
+        url, first, h = as_persona(c, 'nodocs')
         assert first['info_request']['fields']
         assert c.post(url+'/info',headers=h,json={}).status_code == 422
         assert c.post(url+'/info',headers=h,json={'has_bank_statement':False,'has_financial_statements':True}).status_code == 422
         updated = c.post(url+'/info',headers=h,json={'has_bank_statement':True,'has_financial_statements':True})
         assert updated.status_code == 200, updated.text
         assert updated.json()['status'] != 'info_requested'
+        stored = evaluations(c, first['id'])
+        assert len(stored) == 2
+        assert stored[0]['features']['account_margin'] is None
+        assert stored[1]['features']['account_margin'] is not None
         with Session(c.app.state.engine) as session:
-            evaluations = session.scalars(select(Evaluation).where(Evaluation.application_id==first['id']).order_by(Evaluation.id)).all()
-            assert len(evaluations) == 2
-            assert evaluations[0].features['account_margin'] is None
-            assert evaluations[1].features['account_margin'] is not None
-            assert evaluations[1].provided_info['has_bank_statement'] is True
-        p = personas['inconsistent']
-        url, result = submit(c,h,{k:p[k] for k in PAYLOAD})
+            assert session.scalars(select(Evaluation).where(Evaluation.application_id==first['id']).order_by(Evaluation.id)).all()[1].provided_info['has_bank_statement'] is True
+        url, result, h = as_persona(c, 'inconsistent')
         assert result['info_request']['fields'][0]['key'] == 'declared_revenue'
-        with Session(c.app.state.engine) as session:
-            revenue = session.scalar(select(Evaluation).where(Evaluation.application_id==result['id'])).features['monthly_revenue'] * 12
+        revenue = evaluations(c, result['id'])[0]['features']['monthly_revenue'] * 12
         r = c.post(url+'/info',headers=h,json={'declared_revenue':str(round(revenue,2))})
         assert r.status_code == 200 and r.json()['status'] != 'info_requested'
 
@@ -145,22 +115,40 @@ def test_access_isolation_all_routes(settings):
     with TestClient(create_app(settings)) as c:
         first, second = auth(c), auth(c,'demo02@alfa-demo.test')
         url=create(c,first)
-        for suffix, body in [('/submit',None),('/accept',None),('/decline',None),('/sign',{'code':'1234'}),('/info',{})]:
+        for suffix, body in [('/submit',CONSENT),('/retry',None),('/accept',None),('/decline',None),('/sign',{'code':'1234'}),('/info',{})]:
             assert c.post(url+suffix,headers=second,json=body).status_code == 404
             assert c.post(url+suffix,json=body).status_code == 401
         assert c.get(url,headers=second).status_code == 404
         assert c.patch(url,headers=second,json={'purpose':'wrong'}).status_code == 404
         assert c.get('/applications',headers=second).json() == []
-        assert c.get('/demo/clients').status_code == 401
+        for path in ('/me', '/me/offers'):
+            assert c.get(path).status_code == 401
+        assert c.get('/demo/clients',headers=first).status_code == 404
+        assert c.get('/companies/1699900019',headers=first).status_code == 404
         assert c.get(url,headers={'Authorization':'Bearer bad.token'}).status_code == 401
 
 
-@pytest.mark.parametrize('changes',[{'inn':'7707083894'},{'inn':'7707083893'}, {'amount':'-1'},{'amount':'NaN'},
+@pytest.mark.parametrize('changes',[{'inn':'7707083894'}, {'amount':'-1'},{'amount':'NaN'},
     {'amount':'0.001'},{'amount':'299999'},{'amount':'30000001'},{'term_months':0},{'term_months':True},
     {'term_months':37},{'product_id':'unknown'},{'owner_id':'intruder'},{'purpose':'   '},{'inn':'１２３４５６７８９０'}])
 def test_input_validation(settings,changes):
     with TestClient(create_app(settings)) as c:
         assert c.post('/applications',headers=auth(c),json={**PAYLOAD,**changes}).status_code == 422
+
+
+def test_company_comes_from_login_not_from_the_form(settings):
+    with TestClient(create_app(settings)) as c:
+        h = auth(c)
+        for foreign in ('7707083893', PERSONAS['greedy']['payload']['inn']):  # неизвестная компания и компания другого клиента
+            assert c.post('/applications',headers=h,json={**PAYLOAD,'inn':foreign}).status_code == 403
+        without_inn = {k: v for k, v in PAYLOAD.items() if k != 'inn'}
+        created = c.post('/applications',headers=h,json=without_inn)
+        assert created.status_code == 201 and created.json()['inn'] == PAYLOAD['inn']
+        assert c.patch('/applications/'+created.json()['id'],headers=h,json={'inn':PERSONAS['greedy']['payload']['inn']}).status_code == 422
+        with Session(c.app.state.engine) as session:
+            crm = session.scalars(select(SourceResponse).where(SourceResponse.application_id==created.json()['id'])).all()
+            assert [(r.source, r.status) for r in crm] == [('crm','ok')]
+            assert crm[0].response['company']['inn'] == PAYLOAD['inn']
 
 
 def test_patch_combined_terms_and_alias(settings):
@@ -173,29 +161,62 @@ def test_patch_combined_terms_and_alias(settings):
         assert c.post(url+'/info',headers=h,json={}).status_code==409
 
 
-def test_missing_model_and_info_failure_are_atomic(settings,tmp_path):
-    broken=replace(settings,ml_scoring_dir=str(tmp_path/'absent'))
+def test_missing_model_stops_the_pipeline_and_retry_reuses_collected_data(settings, tmp_path):
+    broken = replace(settings, ml_scoring_dir=str(tmp_path/'absent'))
     with TestClient(create_app(broken)) as c:
-        h=auth(c);url=create(c,h)
-        assert c.post(url+'/submit',headers=h).status_code==503
-        item=c.get(url,headers=h).json()
-        assert item['status']=='draft' and item['scoring'] is None and len(item['events'])==1
-    class FailAfterFirst:
-        def __init__(self):
-            self.real=ScorecardAdapter(settings,Catalog(f'{settings.data_dir}/products.csv'),CompanyData(settings))
-            self.calls=0
-        def score(self,app):
-            self.calls+=1
-            if self.calls>1: raise ScoringUnavailable('test failure')
-            return self.real.score(app)
-    with TestClient(create_app(settings,FailAfterFirst())) as c:
-        h=auth(c)
-        url,first=submit(c,h,{**PAYLOAD,'inn':'5099900039'})
-        assert first['status']=='info_requested'
-        assert c.post(url+'/info',headers=h,json={'has_bank_statement':True,'has_financial_statements':True}).status_code==503
-        assert c.get(url,headers=h).json()==first
+        h = auth(c); url = create(c, h)
+        item = c.post(url+'/submit', headers=h, json=CONSENT).json()
+        assert item['status'] == 'submitted' and item['next_action'] == 'retry_check'
+        assert item['scoring'] is None and item['decision'] is None
+        assert [(s['step'], s['status']) for s in item['steps']] == [('checking','ok'), ('enrichment','ok'), ('scoring','failed')]
+        assert 'details' not in item['steps'][0] and 'Оценка временно недоступна' in item['steps'][-1]['text']
+        assert [e['status'] for e in item['events']][-2:] == ['scoring', 'submitted']
+        assert c.get(url, headers=h).json() == item
+        again = c.post(url+'/retry', headers=h).json()  # модель по-прежнему недоступна
+        assert again['status'] == 'submitted' and again['next_action'] == 'retry_check'
         with Session(c.app.state.engine) as session:
-            assert session.get(ApplicationInfo,first['id']) is None
+            assert len(session.scalars(select(Evaluation)).all()) == 0
+
+    class FailsOnce:
+        def __init__(self):
+            self.real, self.calls = ScorecardAdapter(settings, Catalog(f'{settings.data_dir}/products.csv')), 0
+        def score(self, app):
+            self.calls += 1
+            if self.calls == 1: raise ScoringUnavailable('test failure')
+            return self.real.score(app)
+    with TestClient(create_app(settings, FailsOnce())) as c:
+        h = auth(c); url = create(c, h)
+        failed = c.post(url+'/submit', headers=h, json=CONSENT).json()
+        assert failed['next_action'] == 'retry_check'
+        with Session(c.app.state.engine) as session:
+            collected = len(session.scalars(select(SourceResponse)).all())
+        done = c.post(url+'/retry', headers=h).json()
+        assert done['status'] == 'approved' and done['next_action'] == 'accept_or_decline'
+        assert [s['step'] for s in done['steps']] == ['checking', 'enrichment', 'scoring', 'decision']
+        assert 'Использовали данные, полученные ранее' in done['steps'][1]['text']
+        with Session(c.app.state.engine) as session:
+            assert len(session.scalars(select(SourceResponse)).all()) == collected  # источники повторно не опрашивались
+        assert c.post(url+'/retry', headers=h).json() == done
+
+
+def test_info_failure_keeps_the_answer_and_can_be_retried(settings):
+    class FailsOnSecond:
+        def __init__(self):
+            self.real, self.calls = ScorecardAdapter(settings, Catalog(f'{settings.data_dir}/products.csv')), 0
+        def score(self, app):
+            self.calls += 1
+            if self.calls == 2: raise ScoringUnavailable('test failure')
+            return self.real.score(app)
+    with TestClient(create_app(settings, FailsOnSecond())) as c:
+        url, first, h = as_persona(c, 'nodocs')
+        assert first['status'] == 'info_requested'
+        answer = c.post(url+'/info', headers=h, json={'has_bank_statement': True, 'has_financial_statements': True}).json()
+        assert answer['status'] == 'submitted' and answer['next_action'] == 'retry_check'
+        with Session(c.app.state.engine) as session:
+            assert session.get(ApplicationInfo, first['id']).data['has_bank_statement'] is True
+        finished = c.post(url+'/retry', headers=h).json()
+        assert finished['status'] not in ('submitted', 'info_requested')
+        assert len(evaluations(c, first['id'])) == 2
 
 
 def test_wrong_password_openapi_health_and_cors(settings):
@@ -203,8 +224,10 @@ def test_wrong_password_openapi_health_and_cors(settings):
         assert c.get('/health').json()['database']=='ok'
         assert c.post('/auth/login',json={'username':'demo01@alfa-demo.test','password':'wrong'}).status_code==401
         schema=c.get('/openapi.json').json()
-        for action in ('submit','info','accept','decline','sign'):
+        for action in ('submit','retry','info','accept','decline','sign'):
             assert '/applications/{application_id}/'+action in schema['paths']
+        assert '/me' in schema['paths'] and '/me/offers' in schema['paths']
+        assert '/demo/clients' not in schema['paths'] and '/companies/{inn}' not in schema['paths']
         assert c.get('/docs').status_code==200
         assert c.options('/applications',headers={'Origin':settings.cors_origin,'Access-Control-Request-Method':'POST'}).headers['access-control-allow-origin']==settings.cors_origin
 
@@ -219,9 +242,13 @@ def test_upgrade_existing_scored_database(settings):
         s.add(item);s.commit();application_id=item.id
     engine.dispose()
     with TestClient(create_app(settings)) as c:
-        r=c.post(f'/applications/{application_id}/submit',headers=auth(c))
+        h = auth(c)
+        assert c.post(f'/applications/{application_id}/submit',headers=h).status_code==422  # нужно согласие
+        r=c.post(f'/applications/{application_id}/submit',headers=h,json=CONSENT)
         assert r.status_code==200 and r.json()['status']=='approved'
         assert r.json()['decision'] is not None
+        with Session(c.app.state.engine) as session:  # досье клиента для старой заявки запрошено конвейером
+            assert 'crm' in {x.source for x in session.scalars(select(SourceResponse)).all()}
 
 
 def test_changed_requests_persist_current_features(settings):
@@ -229,23 +256,20 @@ def test_changed_requests_persist_current_features(settings):
         h=auth(c)
         _, small=submit(c,h,{**PAYLOAD,'amount':'5000000'})
         _, large=submit(c,h,{**PAYLOAD,'amount':'10000000','term_months':12})
-        with Session(c.app.state.engine) as session:
-            a=session.scalar(select(Evaluation).where(Evaluation.application_id==small['id']))
-            b=session.scalar(select(Evaluation).where(Evaluation.application_id==large['id']))
-            assert a.features['pti'] < b.features['pti']
-            assert Decimal(a.features['new_payment']) < Decimal(b.features['new_payment'])
-        again=c.post('/applications/'+large['id']+'/submit',headers=h).json()
+        a, b = evaluations(c, small['id'])[0], evaluations(c, large['id'])[0]
+        assert a['features']['pti'] < b['features']['pti']
+        assert Decimal(a['features']['new_payment']) < Decimal(b['features']['new_payment'])
+        again=c.post('/applications/'+large['id']+'/submit',headers=h,json=CONSENT).json()
         assert again==large
-        with Session(c.app.state.engine) as session:
-            assert len(session.scalars(select(Evaluation).where(Evaluation.application_id==large['id'])).all())==1
+        assert len(evaluations(c, large['id']))==1
 
 
 def test_capacity_decline_and_bki_review_without_persona_exceptions(settings):
     from app.decisions import DecisionEngine
     catalog=Catalog(f'{settings.data_dir}/products.csv')
-    adapter=ScorecardAdapter(settings,catalog,CompanyData(settings))
+    adapter=ScorecardAdapter(settings,catalog)
     rules=DecisionEngine(settings.policy_path,catalog)
-    application=SimpleNamespace(id='boundary',**{**PAYLOAD,'amount':Decimal('300000')})
+    application=SimpleNamespace(id='boundary',snapshot=snapshot_for(settings,'ideal'),**{**PAYLOAD,'amount':Decimal('300000')})
     f,r=adapter.score(application)
     # A strong score cannot override exhausted repayment capacity.
     f['bki_monthly_payment']=f['monthly_revenue']

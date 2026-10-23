@@ -1,4 +1,4 @@
-from .contracts import CrmCompany, CrmDocuments, CrmProfile, CrmQuestionnaire, CrmRepresentative
+from .contracts import CrmCompany, CrmDocuments, CrmLastRequest, CrmProfile, CrmQuestionnaire, CrmRepresentative
 from .errors import SourceNotFound
 from .mock_base import MockSource
 
@@ -27,4 +27,6 @@ class MockCrm(MockSource):
                                              role="owner" if company["legal_form"] == "ИП" else "director"),
             questionnaire=CrmQuestionnaire(declared_revenue=declared),
             documents=CrmDocuments(has_bank_statement=bool(baseline["has_bank_statement"]),
-                                   has_financial_statements=bool(baseline["has_financial_statements"])))
+                                   has_financial_statements=bool(baseline["has_financial_statements"])),
+            last_request=CrmLastRequest(product_id=str(baseline["product_id"]), amount=float(baseline["amount"]),
+                                        term_months=int(baseline["term_m"]), purpose=str(baseline["purpose"])))

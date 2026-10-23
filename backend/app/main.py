@@ -1,50 +1,65 @@
 import hmac
-import logging
+import time
 from contextlib import asynccontextmanager
 from datetime import timezone
-from types import SimpleNamespace
 from fastapi import FastAPI, Depends, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import sessionmaker, Session
 from .config import Settings
-from .models import Base, Application, Event, ScoringResult, ApplicationInfo, Evaluation
-from .schemas import (ApplicationCreate, ApplicationPatch, Login, LoginOut, ApplicationOut, AdditionalInfo, Sign, valid_inn,
-                      AssistantRequest, AssistantOut)
+from .models import Base, Application, Event, ApplicationInfo, Consent, Evaluation, SourceResponse, now
+from .schemas import (ApplicationCreate, ApplicationPatch, Login, LoginOut, ApplicationOut, AdditionalInfo, Sign, SubmitIn,
+                      MeOut, OfferOut, AssistantRequest, AssistantOut)
 from .auth import USERS, issue_token, verify_token, role_for
 from .bank import install_bank_routes
-from .scoring import ScorecardAdapter, ScoringUnavailable, CompanyData, CompanyNotFound
+from .scoring import ScorecardAdapter
 from .catalog import Catalog
 from .decisions import DecisionEngine
-from .assistant import Assistant, LLMClient, build_facts, name_token
+from .assistant import Assistant, LLMClient, build_facts, name_token, read_company_names
+from .integrations import SourceError, SourceNotFound, build_mock_integrations
+from .integrations.contracts import CrmProfile
+from .offers import preapproved
+from .pipeline.runner import PROCESSING, Pipeline
+from .pipeline.snapshot import load_snapshot
 
-NEXT = {"draft": "submit", "scored": "submit", "approved": "accept_or_decline",
+NEXT = {"draft": "submit", "scored": "submit", "submitted": "wait_check", "checking": "wait_check",
+        "enrichment": "wait_check", "scoring": "wait_check", "approved": "accept_or_decline",
         "counter_offer": "accept_or_decline", "info_requested": "provide_info", "manual_review": "wait_review",
         "signing": "sign", "issued": "none", "rejected": "none", "cancelled": "none"}
 
+# Текст и версия согласия хранятся вместе с отметкой о согласии: по ним видно, на что клиент согласился.
+CONSENT_BKI = {"version": "bki-2026-10",
+               "text": "Я разрешаю банку запросить мою кредитную историю в бюро кредитных историй "
+                       "для рассмотрения этой кредитной заявки."}
 
-def create_app(settings=None, scorer=None, llm=None):
+
+def create_app(settings=None, scorer=None, llm=None, integrations=None):
     settings = settings or Settings.from_env()
     catalog = Catalog(f"{settings.data_dir}/products.csv")
-    companies = CompanyData(settings)
     decisions = DecisionEngine(settings.policy_path, catalog)
-    scoring = scorer if scorer is not None else ScorecardAdapter(settings, catalog, companies)
+    scoring = scorer if scorer is not None else ScorecardAdapter(settings, catalog)
+    integrations = integrations if integrations is not None else build_mock_integrations(settings)
     llm = llm if llm is not None else LLMClient(settings.llm_base_url, settings.llm_api_key, settings.llm_model, settings.llm_timeout,
                                          settings.llm_reasoning_effort)
-    assistant = Assistant(llm, lambda: map(name_token, companies.tables["companies"]["name"]))
+    assistant = Assistant(llm, lambda: map(name_token, read_company_names(settings.data_dir)))
     engine = create_engine(settings.database_url,
         connect_args={"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}, pool_pre_ping=True)
     sessions = sessionmaker(engine, expire_on_commit=False)
+    pipeline = Pipeline(sessions=sessions, integrations=integrations, scoring=scoring, decisions=decisions,
+                        catalog=catalog, settings=settings)
 
     @asynccontextmanager
     async def lifespan(app):
         Base.metadata.create_all(engine)
+        pipeline.recover()
         yield
+        pipeline.close()
         engine.dispose()
 
-    app = FastAPI(title="Alfa Hackathon Backend", version="0.4.0", lifespan=lifespan)
+    app = FastAPI(title="Alfa Hackathon Backend", version="0.5.0", lifespan=lifespan)
     app.state.engine = engine
+    app.state.pipeline = pipeline
     app.add_middleware(CORSMiddleware, allow_origins=[settings.cors_origin],
                        allow_methods=["GET", "POST", "PATCH"], allow_headers=["Authorization", "Content-Type"])
     bearer = HTTPBearer(auto_error=False)
@@ -86,22 +101,27 @@ def create_app(settings=None, scorer=None, llm=None):
     def view(session, item):
         evaluation = latest(session, item)
         decision = evaluation.decision if evaluation else None
+        next_action = "retry_check" if pipeline.failed(session, item) else NEXT[item.status]
+        steps = [{"step": s.step, "status": s.status, "text": s.summary["text"],
+                  "started_at": utc(s.started_at), "finished_at": utc(s.finished_at)}
+                 for s in pipeline.last_run(session, item.id)]
         return {"id": item.id, "owner_id": item.owner_id, "inn": item.inn,
                 "product_id": catalog.get(item.product_id)["id"], "amount": str(item.amount),
                 "term_months": item.term_months, "purpose": item.purpose, "status": item.status,
                 "created_at": utc(item.created_at), "scoring": item.scoring.result if item.scoring else None,
-                "decision": decision, "next_action": NEXT[item.status],
+                "decision": decision, "next_action": next_action,
                 "info_request": decision.get("info_request") if decision and item.status == "info_requested" else None,
-                "signing_code": "1234" if item.status == "signing" else None,
+                "signing_code": "1234" if item.status == "signing" else None, "steps": steps,
                 "events": [{"status": event.status, "created_at": utc(event.created_at)} for event in item.events]}
 
-    def validate_company(inn):
+    def crm_profile(login):
+        """Компания клиента по его входу. Реквизиты берутся из клиентского досье банка, а не из формы."""
         try:
-            return companies.company(inn)
-        except CompanyNotFound as exc:
-            raise HTTPException(422, str(exc)) from exc
-        except (OSError, ValueError, KeyError) as exc:
-            raise HTTPException(503, "Данные компаний временно недоступны") from exc
+            return CrmProfile.model_validate(integrations.crm.fetch(login))
+        except SourceNotFound as exc:
+            raise HTTPException(403, "Для вашей учётной записи нет компании в клиентском досье") from exc
+        except SourceError as exc:
+            raise HTTPException(503, "Клиентское досье временно недоступно") from exc
 
     def validate_terms(values):
         try:
@@ -109,28 +129,13 @@ def create_app(settings=None, scorer=None, llm=None):
         except (KeyError, ValueError) as exc:
             raise HTTPException(422, str(exc)) from exc
 
-    def evaluate(session, item):
-        saved_info = session.get(ApplicationInfo, item.id)
-        info = saved_info.data if saved_info else {}
-        request = SimpleNamespace(id=item.id, inn=item.inn, product_id=catalog.get(item.product_id)["id"],
-            amount=item.amount, term_months=item.term_months, purpose=item.purpose, provided_info=info)
-        try:
-            features, result = scoring.score(request)
-            decision = decisions.decide(request, features, result, scoring)
-        except CompanyNotFound as exc:
-            raise HTTPException(422, str(exc)) from exc
-        except ScoringUnavailable as exc:
-            logging.getLogger(__name__).warning("Scoring unavailable for application %s", item.id)
-            raise HTTPException(503, "Оценка временно недоступна, предыдущее состояние сохранено") from exc
-        item.events.append(Event(status="scored"))
-        if item.scoring is None:
-            item.scoring = ScoringResult(features=features, result=result)
-        else:
-            item.scoring.features, item.scoring.result = features, result
-        session.add(Evaluation(application_id=item.id, features=features, result=result, decision=decision, provided_info=info))
-        item.status = decision["outcome"]
-        item.events.append(Event(status=item.status))
+    def start(session, item):
+        """Фиксирует переход в обработку и запускает конвейер; возвращает актуальное представление заявки."""
+        reserved = pipeline.begin(item.id)
         session.commit()
+        if reserved:
+            pipeline.launch(item.id)
+        session.expire_all()
         return view(session, item)
 
     @app.get("/health")
@@ -145,30 +150,51 @@ def create_app(settings=None, scorer=None, llm=None):
         return {"access_token": issue_token(data.username, settings.secret_key), "token_type": "bearer",
                 "expires_in": 3600, "role": role_for(data.username)}
 
+    @app.get("/me", response_model=MeOut)
+    def me(username: str = Depends(identity)):
+        role = role_for(username)
+        if role == "bank":
+            return {"login": username, "role": role, "company": None, "last_request": None, "consents": {}}
+        profile = crm_profile(username)
+        last = profile.last_request
+        return {"login": username, "role": role, "consents": {"bki_request": CONSENT_BKI},
+                "company": {"client_id": profile.client_id, **profile.company.model_dump(),
+                            "representative": profile.representative.model_dump()},
+                "last_request": None if last is None else {"product_id": catalog.get(last.product_id)["id"],
+                                                           "amount": f"{last.amount:.2f}", "term_months": last.term_months,
+                                                           "purpose": last.purpose}}
+
+    @app.get("/me/offers", response_model=list[OfferOut])
+    def my_offers(owner_id: str = Depends(owner)):
+        profile = crm_profile(owner_id)
+        try:
+            turnover = integrations.abs_turnover.fetch(profile.company.inn)
+        except SourceError as exc:
+            raise HTTPException(503, "Обороты по счёту временно недоступны") from exc
+        return preapproved(list(catalog.products.values()), catalog, profile.company.registered_at, turnover,
+                           decisions.policy["pti_cap"], settings.demo_date)
+
     @app.get("/products")
     def products():
         return list(catalog.products.values())
-
-    @app.get("/companies/{inn}")
-    def company(inn: str, owner_id: str = Depends(owner)):
-        try:
-            valid_inn(inn)
-        except ValueError as exc:
-            raise HTTPException(422, str(exc)) from exc
-        return validate_company(inn)
-
-    @app.get("/demo/clients")
-    def demo_clients(owner_id: str = Depends(owner)):
-        return companies.clients()
 
     @app.post("/applications", status_code=201, response_model=ApplicationOut)
     def create(data: ApplicationCreate, owner_id: str = Depends(owner), session: Session = Depends(db)):
         values = data.model_dump()
         values["product_id"] = validate_terms(values)
-        validate_company(data.inn)
+        t0 = time.perf_counter()
+        profile = crm_profile(owner_id)
+        if values["inn"] not in (None, profile.company.inn):
+            raise HTTPException(403, "Заявку можно подать только от своей компании")
+        values["inn"] = profile.company.inn
         item = Application(owner_id=owner_id, **values)
         item.events.append(Event(status="draft"))
         session.add(item)
+        session.flush()
+        # Досье фиксируется в снимке заявки при создании: по нему видно, какая компания и какие документы были в банке
+        session.add(SourceResponse(application_id=item.id, source="crm", attempt=1, status="ok", request={"key": owner_id},
+                                   response=profile.model_dump(mode="json"), error=None,
+                                   duration_ms=int((time.perf_counter() - t0) * 1000), requested_at=now()))
         session.commit()
         return view(session, item)
 
@@ -194,8 +220,6 @@ def create_app(settings=None, scorer=None, llm=None):
         values = {key: getattr(item, key) for key in ("product_id", "amount", "term_months")}
         values.update(changes)
         canonical_id = validate_terms(values)
-        if "inn" in changes:
-            validate_company(changes["inn"])
         for key, value in changes.items():
             setattr(item, key, value)
         item.product_id = canonical_id
@@ -203,15 +227,28 @@ def create_app(settings=None, scorer=None, llm=None):
         return view(session, item)
 
     @app.post("/applications/{application_id}/submit", response_model=ApplicationOut)
-    def submit(application_id: str, owner_id: str = Depends(owner), session: Session = Depends(db)):
+    def submit(application_id: str, data: SubmitIn | None = None, owner_id: str = Depends(owner), session: Session = Depends(db)):
         item = get_application(session, application_id, owner_id, lock=True)
-        if latest(session, item) is not None:
+        if item.status in ("draft", "scored") and latest(session, item) is None:
+            if data is None or not data.consent_bki:
+                raise HTTPException(422, "Для отправки заявки нужно согласие на запрос в бюро кредитных историй")
+            validate_terms({k: getattr(item, k) for k in ("product_id", "amount", "term_months")})
+            session.add(Consent(application_id=item.id, owner_id=owner_id, kind="bki_request", text_version=CONSENT_BKI["version"]))
+            item.status = "submitted"
+            item.events.append(Event(status="submitted"))
+            return start(session, item)
+        if latest(session, item) is not None or item.status in PROCESSING:
             return view(session, item)
-        if item.status not in ("draft", "scored"):
-            raise HTTPException(409, "Invalid transition")
-        validate_terms({k: getattr(item, k) for k in ("product_id", "amount", "term_months")})
-        item.events.append(Event(status="submitted"))
-        return evaluate(session, item)
+        raise HTTPException(409, "Invalid transition")
+
+    @app.post("/applications/{application_id}/retry", response_model=ApplicationOut)
+    def retry(application_id: str, owner_id: str = Depends(owner), session: Session = Depends(db)):
+        item = get_application(session, application_id, owner_id, lock=True)
+        if pipeline.failed(session, item):
+            return start(session, item)
+        if latest(session, item) is not None or item.status in PROCESSING:
+            return view(session, item)
+        raise HTTPException(409, "Nothing to retry")
 
     @app.post("/applications/{application_id}/info", response_model=ApplicationOut)
     def provide_info(application_id: str, data: AdditionalInfo, owner_id: str = Depends(owner), session: Session = Depends(db)):
@@ -227,8 +264,9 @@ def create_app(settings=None, scorer=None, llm=None):
             saved = ApplicationInfo(application_id=item.id, data={})
             session.add(saved)
         saved.data = {**saved.data, **changes}
-        session.flush()
-        return evaluate(session, item)
+        item.status = "submitted"
+        item.events.append(Event(status="submitted"))
+        return start(session, item)
 
     def transition(session, item, target, allowed):
         if item.status == target:
@@ -260,8 +298,9 @@ def create_app(settings=None, scorer=None, llm=None):
             raise HTTPException(422, "Неверный демонстрационный код")
         return transition(session, item, "issued", {"signing"})
 
-    install_bank_routes(app, db=db, employee=employee, catalog=catalog, companies=companies,
+    install_bank_routes(app, db=db, employee=employee, catalog=catalog, pipeline=pipeline,
                         decisions=decisions, scoring=scoring, view=view, latest=latest, utc=utc)
+
     @app.get("/assistant/status")
     def assistant_status():
         return {"enabled": llm.enabled, "model": llm.model if llm.enabled else None}
@@ -272,10 +311,8 @@ def create_app(settings=None, scorer=None, llm=None):
             item = get_application(session, application_id, owner_id)
             evaluation = latest(session, item)
             product = catalog.get(item.product_id)
-            try:
-                name = companies.company(item.inn)["name"]
-            except (CompanyNotFound, OSError, ValueError, KeyError):
-                name = None
+            snapshot = load_snapshot(session, item.id)
+            name = snapshot.get("crm").company.name if snapshot.has("crm") else None
             facts = build_facts(view(session, item), product, name, evaluation.features if evaluation else None,
                                 catalog.rate(product["id"]), decisions.policy["pti_cap"])
             status, inn = item.status, item.inn
