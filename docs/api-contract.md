@@ -1,6 +1,6 @@
-# API v0.4 — synthetic demo
+# API v0.5 — synthetic demo
 
-Расширение клиентского API v0.3 банковскими маршрутами. JSON сохраняет snake_case, amount — десятичная строка,
+Расширение клиентского API v0.3 банковскими маршрутами; v0.5 добавляет компанию из входа, согласие на запрос в БКИ и поэтапный конвейер (разделы «Компания клиента» и «Конвейер» ниже). JSON сохраняет snake_case, amount — десятичная строка,
 PD — доля. Авторизация и отдельный submit сохраняются. История — events,
 элемент содержит status и created_at; дополнительное поле history не вводится.
 
@@ -11,17 +11,48 @@ working_capital/investment/overdraft/express и p-* принимаются ка�
 min_business_age_months, min_annual_revenue, collateral. Сумма и срок проверяются
 при создании и изменении черновика с учётом совокупного состояния заявки.
 
-GET /demo/clients (с токеном) — 12 синтетических компаний с рекомендуемыми
-параметрами заявки, без паролей. GET /companies/{inn} (с токеном) — карточка
-из синтетики. Неизвестная компания возвращает 422 при создании заявки.
+## Компания клиента
 
-После submit статус: approved, counter_offer, info_requested, rejected либо
-manual_review. submitted и scored остаются этапами events. decision содержит
+Клиент не вводит ИНН: компанию определяет вход. `GET /me` (клиентский или банковский токен)
+возвращает `login`, `role`, `company` (`client_id`, `inn`, `name`, `legal_form`, `registered_at`,
+`okved_main`, `representative`), `last_request` (типовая заявка из досье: `product_id`, `amount`,
+`term_months`, `purpose`) и `consents.bki_request` (`version`, `text`). У сотрудника `company` равна null.
+Данные приходят из клиентского досье банка (источник `crm`, см. [integrations.md](integrations.md)).
+
+`POST /applications` принимает `product_id`, `amount`, `term_months`, `purpose`. Поле `inn` необязательно:
+если оно передано, это должен быть ИНН своей компании, иначе 403. Неверный формат или контрольная сумма
+дают 422. `PATCH` не принимает `inn` вообще. Маршруты `GET /demo/clients` и `GET /companies/{inn}` удалены:
+список компаний и карточка чужой компании клиенту не нужны.
+
+`GET /me/offers` (только клиент) возвращает по каждому продукту предварительный лимит по оборотам
+счёта: `product_id`, `name`, `eligible`, `available_amount` (до скольких рублей, кратно 1000),
+`reference_term_months`, `rate_from`, `reason` (почему недоступно), `basis` (на чём основана оценка).
+Платёж не больше `pti_cap` среднемесячного оборота, реестры и БКИ не запрашиваются: это ориентир,
+решение банк принимает по заявке.
+
+## Конвейер
+
+`POST /applications/{id}/submit` принимает `{"consent_bki": true}`. Без согласия (поле отсутствует,
+`false` или не булево значение) ответ 422, заявка остаётся черновиком, а источники не опрашиваются.
+Согласие сохраняется в `consents` с версией текста и временем. Ответ приходит сразу, дальше заявка
+проходит этапы `checking`, `enrichment`, `scoring` (статус показывает текущий этап) и приходит к исходу.
+При `PIPELINE_MODE=sync` (тесты) все этапы выполняются внутри запроса, при `background` (Compose)
+клиент опрашивает `GET /applications/{id}`, пока `next_action` равен `wait_check`.
+
+Журнал этапов последнего запуска лежит в `steps`: `step` (`checking`, `enrichment`, `scoring`,
+`decision`), `status` (`ok` или `failed`), `text` (что увидит клиент), `started_at`, `finished_at`.
+Подробности этапов видит только сотрудник. Если источник не ответил после повторных попыток, заявка
+возвращается в `submitted` с `next_action: "retry_check"`, а `POST /applications/{id}/retry` запускает
+проверку заново: уже полученные ответы берутся из снимка, запрашиваются только недостающие.
+`retry` на заявке без сбоя возвращает её текущее состояние (на черновике 409).
+
+Исход: approved, counter_offer, info_requested, rejected либо manual_review. events содержит
+submitted, checking, enrichment, scoring, scored и итоговый статус. decision содержит
 outcome, reasons, next_steps, policy_version и policy_status=demo_draft;
 для предложения также approved_amount, term_months, rate (проценты),
 monthly_payment и product_id. Сохраняются исходные запрошенные параметры;
 контрпредложение содержит отдельную сумму. next_action принимает submit,
-provide_info, accept_or_decline, sign, wait_review, none.
+provide_info, accept_or_decline, sign, wait_review, wait_check, retry_check, none.
 
 Правила в backend/app/policies/demo.json — рабочая политика демо, которую команда
 ещё не утвердила. Грейды D/E, thin_file, массовый адрес и блокировка счёта ведут
@@ -37,8 +68,9 @@ Scorecard.score, её скор сохраняется в decision.offer_scoring.
 POST /applications/{id}/info принимает только запрошенные ключи из
 info_request.fields: has_bank_statement: true, has_financial_statements: true,
 declared_revenue: "число". Флаги означают имитацию получения документов из
-существующего набора CSV, файлы не загружаются и не проверяются. После ответа
-заявка пересчитывается; при ошибке модели данные и состояние откатываются.
+существующего набора CSV, файлы не загружаются и не проверяются. Ответ сохраняется, заявка
+возвращается в submitted и проходит конвейер заново на прежнем снимке данных. Если оценка
+недоступна, ответ клиента не теряется: заявка ждёт `POST /retry`.
 
 POST /applications/{id}/accept переводит предложение в signing;
 POST /applications/{id}/decline — в cancelled;
@@ -60,10 +92,10 @@ manager01@alfa-demo.test и manager02@alfa-demo.test с паролем DEMO_PASS
 Клиент получает 403 на банковских маршрутах; сотрудник получает 403 на
 клиентских /applications. Без действительного токена ответ 401.
 
-GET /bank/applications возвращает массив заявок всех клиентов, включая
-черновики. Фильтры: status через запятую, limit=20 (1..100), offset=0 (≥0).
+GET /bank/applications возвращает массив заявок всех клиентов, отправленных в банк:
+черновики по умолчанию скрыты (их можно запросить фильтром status=draft). Фильтры: status через запятую, limit=20 (1..100), offset=0 (≥0).
 Новые заявки идут первыми. GET /bank/applications/{id} возвращает карточку
-с client, enrichment и приватным reviews. POST /bank/applications/{id}/decision
+с client, enrichment, приватными reviews, steps (с подробностями), sources и consents. POST /bank/applications/{id}/decision
 принимает решение только для manual_review, иначе 409. Исходы: approved,
 counter_offer, info_requested, rejected. Внутренний comment обязателен,
 хранится в новой таблице bank_reviews вместе с сотрудником и ссылкой на оценку;

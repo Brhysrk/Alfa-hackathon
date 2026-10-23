@@ -29,6 +29,11 @@ services:
       LLM_MODEL: ${LLM_MODEL:-}
       LLM_TIMEOUT: ${LLM_TIMEOUT:-60}
       LLM_REASONING_EFFORT: ${LLM_REASONING_EFFORT:-none}
+      PIPELINE_MODE: ${PIPELINE_MODE:-background}
+      PIPELINE_ATTEMPTS: ${PIPELINE_ATTEMPTS:-2}
+      PIPELINE_BACKOFF_MS: ${PIPELINE_BACKOFF_MS:-300}
+      MOCK_LATENCY_MS: ${MOCK_LATENCY_MS:-400}
+      MOCK_SCENARIOS_PATH: ${MOCK_SCENARIOS_PATH:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:

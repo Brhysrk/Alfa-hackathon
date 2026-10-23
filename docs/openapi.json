@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Alfa Hackathon Backend",
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "paths": {
     "/health": {
@@ -59,6 +59,56 @@
         }
       }
     },
+    "/me": {
+      "get": {
+        "summary": "Me",
+        "operationId": "me_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/me/offers": {
+      "get": {
+        "summary": "My Offers",
+        "operationId": "my_offers_me_offers_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OfferOut"
+                  },
+                  "type": "array",
+                  "title": "Response My Offers Me Offers Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/products": {
       "get": {
         "summary": "Products",
@@ -73,69 +123,6 @@
             }
           }
         }
-      }
-    },
-    "/companies/{inn}": {
-      "get": {
-        "summary": "Company",
-        "operationId": "company_companies__inn__get",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "inn",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Inn"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/demo/clients": {
-      "get": {
-        "summary": "Demo Clients",
-        "operationId": "demo_clients_demo_clients_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
       }
     },
     "/applications": {
@@ -341,6 +328,67 @@
       "post": {
         "summary": "Submit",
         "operationId": "submit_applications__application_id__submit_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "application_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Application Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/SubmitIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/applications/{application_id}/retry": {
+      "post": {
+        "summary": "Retry",
+        "operationId": "retry_applications__application_id__retry_post",
         "security": [
           {
             "HTTPBearer": []
@@ -867,7 +915,8 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,2}0*$"
               },
               {
                 "type": "null"
@@ -883,7 +932,14 @@
       "ApplicationCreate": {
         "properties": {
           "inn": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Inn"
           },
           "product_id": {
@@ -900,7 +956,8 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,17}0*$)\\d{0,14}\\.\\d{0,2}0*$)"
               }
             ],
             "title": "Amount"
@@ -921,7 +978,6 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "inn",
           "product_id",
           "amount",
           "term_months",
@@ -1025,6 +1081,14 @@
               }
             ],
             "title": "Signing Code"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/StepOut"
+            },
+            "type": "array",
+            "title": "Steps",
+            "default": []
           }
         },
         "type": "object",
@@ -1047,17 +1111,6 @@
       },
       "ApplicationPatch": {
         "properties": {
-          "inn": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Inn"
-          },
           "product_id": {
             "anyOf": [
               {
@@ -1079,7 +1132,8 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,17}0*$)\\d{0,14}\\.\\d{0,2}0*$)"
               },
               {
                 "type": "null"
@@ -1286,6 +1340,14 @@
             ],
             "title": "Signing Code"
           },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/BankStepOut"
+            },
+            "type": "array",
+            "title": "Steps",
+            "default": []
+          },
           "updated_at": {
             "type": "string",
             "format": "date-time",
@@ -1307,6 +1369,24 @@
             },
             "type": "array",
             "title": "Reviews"
+          },
+          "sources": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Sources",
+            "default": []
+          },
+          "consents": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Consents",
+            "default": []
           }
         },
         "type": "object",
@@ -1381,7 +1461,8 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,17}0*$)\\d{0,14}\\.\\d{0,2}0*$)"
               },
               {
                 "type": "null"
@@ -1410,7 +1491,8 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,4}0*$"
               },
               {
                 "type": "null"
@@ -1538,6 +1620,51 @@
           "created_at"
         ],
         "title": "BankReviewOut"
+      },
+      "BankStepOut": {
+        "properties": {
+          "step": {
+            "type": "string",
+            "title": "Step"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "finished_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Finished At"
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "step",
+          "status",
+          "text",
+          "started_at",
+          "finished_at",
+          "details"
+        ],
+        "title": "BankStepOut"
       },
       "EventOut": {
         "properties": {
@@ -1690,6 +1817,164 @@
         ],
         "title": "LoginOut"
       },
+      "MeCompany": {
+        "properties": {
+          "client_id": {
+            "type": "string",
+            "title": "Client Id"
+          },
+          "inn": {
+            "type": "string",
+            "title": "Inn"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "legal_form": {
+            "type": "string",
+            "title": "Legal Form"
+          },
+          "registered_at": {
+            "type": "string",
+            "title": "Registered At"
+          },
+          "okved_main": {
+            "type": "string",
+            "title": "Okved Main"
+          },
+          "representative": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Representative"
+          }
+        },
+        "type": "object",
+        "required": [
+          "client_id",
+          "inn",
+          "name",
+          "legal_form",
+          "registered_at",
+          "okved_main",
+          "representative"
+        ],
+        "title": "MeCompany"
+      },
+      "MeOut": {
+        "properties": {
+          "login": {
+            "type": "string",
+            "title": "Login"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "client",
+              "bank"
+            ],
+            "title": "Role"
+          },
+          "company": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MeCompany"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_request": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Request"
+          },
+          "consents": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Consents"
+          }
+        },
+        "type": "object",
+        "required": [
+          "login",
+          "role",
+          "company",
+          "last_request",
+          "consents"
+        ],
+        "title": "MeOut"
+      },
+      "OfferOut": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "title": "Product Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "eligible": {
+            "type": "boolean",
+            "title": "Eligible"
+          },
+          "available_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available Amount"
+          },
+          "reference_term_months": {
+            "type": "integer",
+            "title": "Reference Term Months"
+          },
+          "rate_from": {
+            "type": "number",
+            "title": "Rate From"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "basis": {
+            "type": "string",
+            "title": "Basis"
+          }
+        },
+        "type": "object",
+        "required": [
+          "product_id",
+          "name",
+          "eligible",
+          "available_amount",
+          "reference_term_months",
+          "rate_from",
+          "reason",
+          "basis"
+        ],
+        "title": "OfferOut"
+      },
       "Sign": {
         "properties": {
           "code": {
@@ -1705,6 +1990,57 @@
           "code"
         ],
         "title": "Sign"
+      },
+      "StepOut": {
+        "properties": {
+          "step": {
+            "type": "string",
+            "title": "Step"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "finished_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Finished At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "step",
+          "status",
+          "text",
+          "started_at",
+          "finished_at"
+        ],
+        "title": "StepOut"
+      },
+      "SubmitIn": {
+        "properties": {
+          "consent_bki": {
+            "type": "boolean",
+            "title": "Consent Bki",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SubmitIn"
       },
       "ValidationError": {
         "properties": {

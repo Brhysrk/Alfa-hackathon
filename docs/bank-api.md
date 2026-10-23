@@ -28,8 +28,9 @@
 `GET /bank/applications?status=manual_review,info_requested&limit=20&offset=0`
 
 Ответ — массив без обёртки. Фильтр `status` необязателен; без него возвращаются
-заявки всех клиентов, в том числе черновики. Допустимые статусы: `draft`,
-`submitted`, `scored`, `manual_review`, `approved`, `counter_offer`,
+заявки всех клиентов, кроме черновиков: пока клиент не отправил заявку, банк её не видит
+(черновики можно запросить явно: `status=draft`). Допустимые статусы: `draft`,
+`submitted`, `checking`, `enrichment`, `scoring`, `scored`, `manual_review`, `approved`, `counter_offer`,
 `info_requested`, `rejected`, `signing`, `issued`, `cancelled`.
 Неизвестный или пустой статус даёт 422. `limit` целое 1..100, `offset` ≥ 0.
 Сортировка по времени создания, новые сверху; итоговое количество не возвращается.
@@ -59,14 +60,22 @@ ID продуктов канонические `OBOR`, `INV`, `OVD`, `EXP`. Ст
 ## Карточка
 
 `GET /bank/applications/{id}` возвращает все поля клиентской заявки, затем
-`updated_at`, `client`, `enrichment`, `reviews`.
+`updated_at`, `client`, `enrichment`, `reviews`, `steps`, `sources`, `consents`.
 
 `client` содержит `name`, `inn`, `type` (`IP` или `OOO`). В `enrichment.egrul`
 приходят `status` (исходная русская строка из CSV), `registered_at`, `okved`
 (код), `region`, `liquidation` (boolean). В `enrichment.fns` приходят
 `revenue_last_year`, `tax_debt` (денежные строки), `employees` (целое).
 В `enrichment.bki` приходят `active_loans`, `overdue_days_max`, `requests_30d`
-(целые). Это готовые синтетические данные, внешние реестры не вызываются.
+(целые). Карточка строится из снимка данных заявки (последний успешный ответ каждого источника,
+см. [integrations.md](integrations.md)), а не из живых запросов: открытие карточки никого не опрашивает,
+а решение можно воспроизвести. У заявки, которая ещё не дошла до источников, `enrichment` пустой.
+
+`steps` — журнал последнего запуска конвейера: `step`, `status`, `text`, `details` (что получено,
+сколько попыток, оценка и грейд), `started_at`, `finished_at`. `sources` — по каждому источнику
+`source`, `label`, `internal`, все попытки (`attempt`, `status`, `error`, `duration_ms`, `requested_at`)
+и сырой `response` последнего успешного ответа. `consents` — согласия клиента на запрос в БКИ
+(`kind`, `text_version`, `given_at`).
 
 `reviews` — приватный журнал решений: `employee_id`, `comment`, `outcome`,
 `evaluation_id`, `created_at`. У новой заявки это пустой массив. Клиентские
@@ -179,8 +188,9 @@ ID продуктов канонические `OBOR`, `INV`, `OVD`, `EXP`. Ст
 
 ## Как воспроизвести
 
-Войдите клиентом, найдите `borderline` в `GET /demo/clients`, создайте заявку
-из рекомендованных полей и выполните `/submit`: получится `manual_review`.
+Войдите клиентом `demo11@alfa-demo.test` (персонаж `borderline`), создайте заявку
+с полями из `GET /me` (`last_request`) и выполните `/submit` с `{"consent_bki": true}`:
+после конвейера получится `manual_review`.
 Затем войдите сотрудником и отправьте одно из решений выше для полученного ID.
 Вернитесь к токену клиента и проверьте изменение заявки. Автоматизированный
 вариант этого пути включён в `scripts/smoke.py`.
