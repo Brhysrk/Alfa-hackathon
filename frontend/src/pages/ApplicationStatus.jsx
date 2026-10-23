@@ -160,7 +160,7 @@ function trackerItems(app) {
   const processing = PROCESSING.includes(app.status);
   const stopped = app.next_action === 'retry_check';
   const items = [
-    { title: 'Заявка отправлена', state: app.status === 'draft' ? 'pending' : 'done', time: eventTime(app.events, 'submitted') },
+    { title: 'Заявка отправлена', state: app.status === 'draft' ? 'pending' : 'done', time: app.events?.find((e) => e.status === 'submitted')?.created_at },
   ];
   let activeAssigned = false;
   for (const stage of PIPELINE) {
