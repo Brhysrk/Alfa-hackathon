@@ -7,7 +7,9 @@
 // - Компании, их данные и решения по типовой заявке записаны с настоящего бэка (mockData.js).
 //   Исход заявки зависит от ИНН: одобрение, встречное предложение, дозапрос, отказ или ручной разбор.
 //   Сумму и срок можно менять: платёж и сумма встречного предложения пересчитываются.
-// - После submit решение приходит сразу, как на бэке. В events остаются этапы submitted и scored.
+// - После submit решение приходит сразу (у настоящего бэка конвейер идёт в фоне). В events остаются этапы
+//   submitted, checking, enrichment, scoring, scored, а в steps записан журнал этапов, как у бэка.
+// - Компания определяется входом (getMe), ИНН клиент не вводит. Без согласия на запрос в БКИ submit возвращает 422.
 // - manual_review ждёт сотрудника: он видит очередь всех заявок и принимает решение (функции bank* внизу).
 //   Заявки лежат в localStorage, поэтому клиент и сотрудник могут работать в двух вкладках.
 // - Токен только в памяти, как в настоящем клиенте.
@@ -20,7 +22,7 @@ const SIGNING_CODE = '1234';
 const POLICY = { policy_version: 'demo-0.3.0', policy_status: 'demo_draft' };
 const MANUAL_POLICY = 'manual-0.4.0';
 const INFO_KEYS = { has_bank_statement: 'boolean', has_financial_statements: 'boolean', declared_revenue: 'number' };
-const STATUS_LIST = ['draft', 'submitted', 'scored', 'manual_review', 'approved', 'counter_offer', 'info_requested', 'rejected', 'signing', 'issued', 'cancelled'];
+const STATUS_LIST = ['draft', 'submitted', 'checking', 'enrichment', 'scoring', 'scored', 'manual_review', 'approved', 'counter_offer', 'info_requested', 'rejected', 'signing', 'issued', 'cancelled'];
 const ALIASES = {
   working_capital: 'OBOR',
   'p-working-capital': 'OBOR',
@@ -31,7 +33,20 @@ const ALIASES = {
   express: 'EXP',
   'p-express': 'EXP',
 };
-const STORAGE_KEY = 'mock-api-v04';
+const STORAGE_KEY = 'mock-api-v05';
+const CONSENT = {
+  version: 'bki-2026-10',
+  text: 'Я разрешаю банку запросить мою кредитную историю в бюро кредитных историй для рассмотрения этой кредитной заявки.',
+};
+const SOURCE_LABELS = {
+  crm: 'Клиентское досье банка',
+  egrul: 'ЕГРЮЛ / ЕГРИП',
+  fns: 'ФНС: налоги и отчётность',
+  courts: 'Суды и Федресурс',
+  abs_turnover: 'Обороты по счёту (АБС)',
+  bki: 'Бюро кредитных историй',
+};
+const REFERENCE_DATE = '2026-10-19';
 
 // --- Состояние ---
 
@@ -92,6 +107,10 @@ function persona(inn) {
   return PERSONAS.find((p) => p.inn === inn);
 }
 
+function personaByLogin(login) {
+  return PERSONAS.find((p) => p.login === login);
+}
+
 function product(id) {
   return PRODUCTS.find((p) => p.id === (ALIASES[id] || id));
 }
@@ -129,7 +148,36 @@ function setStatus(app, status) {
 function clientView(app) {
   const view = {};
   for (const [k, v] of Object.entries(app)) if (!k.startsWith('_')) view[k] = v;
+  view.steps = (app.steps ?? []).map((step) => Object.fromEntries(Object.entries(step).filter(([k]) => k !== 'details')));
   return structuredClone(view);
+}
+
+// Журнал этапов одного прогона конвейера. details видит только сотрудник.
+function recordRun(app, { reused = false } = {}) {
+  const p = persona(app.inn);
+  const start = Date.now();
+  const at = (i) => new Date(start + i * 300).toISOString();
+  const pending = ['egrul', 'fns', 'courts', 'abs_turnover', 'bki'];
+  const sources = Object.keys(SOURCE_LABELS).map((source) => ({
+    source,
+    label: SOURCE_LABELS[source],
+    status: reused || source === 'crm' ? 'reused' : 'ok',
+    attempts: reused || source === 'crm' ? 0 : 1,
+  }));
+  app.steps = [
+    ['checking', 'Условия заявки соответствуют продукту, согласие на запрос кредитной истории получено', { product_id: app.product_id }],
+    [
+      'enrichment',
+      reused ? 'Использовали данные, полученные ранее' : `Получили данные: ${pending.map((n) => SOURCE_LABELS[n]).join(', ')}`,
+      { sources },
+    ],
+    ['scoring', 'Оценили риск заявки', { grade: p.scoring?.grade, score: p.scoring?.score }],
+    [
+      'decision',
+      app.decision?.outcome === 'manual_review' ? 'Заявка передана кредитному специалисту' : 'Решение принято',
+      { outcome: app.decision?.outcome ?? null },
+    ],
+  ].map(([step, text, details], i) => ({ step, status: 'ok', text, started_at: at(i), finished_at: at(i + 1), details }));
 }
 
 function getOwn(id) {
@@ -152,6 +200,11 @@ export function logout() {
   session = null;
 }
 
+// Восстановление сессии после перезагрузки страницы (клиент хранит логин и роль в sessionStorage).
+export function restore(username, role) {
+  if (username && role) session = { username, role };
+}
+
 export async function login(username, password) {
   await delay();
   const isBank = BANK_USERS.includes(username);
@@ -169,44 +222,72 @@ export async function getProducts() {
   return structuredClone(PRODUCTS);
 }
 
-export async function getDemoClients() {
-  await delay();
+export async function getMe() {
+  await delay(120);
   if (!session) fail(401);
-  return PERSONAS.map((p) => ({
-    inn: p.inn,
+  if (session.role === 'bank') return { login: session.username, role: 'bank', company: null, last_request: null, consents: {} };
+  const p = personaByLogin(session.username);
+  const ip = p.type === 'IP';
+  return {
     login: p.login,
-    title: p.title,
-    name: p.name,
-    key: p.key,
-    product_id: p.product_id,
-    amount: p.amount,
-    term_months: p.term_months,
-    purpose: p.purpose,
-  }));
+    role: 'client',
+    consents: { bki_request: CONSENT },
+    company: {
+      client_id: `CL-${p.inn}`,
+      inn: p.inn,
+      name: p.name,
+      legal_form: ip ? 'ИП' : 'ООО',
+      registered_at: p.enrichment.egrul.registered_at,
+      okved_main: p.enrichment.egrul.okved,
+      representative: { full_name: ip ? p.name.replace(/^ИП\s+/, '') : 'Руководитель компании', role: ip ? 'owner' : 'director' },
+    },
+    last_request: { product_id: p.product_id, amount: p.amount, term_months: p.term_months, purpose: p.purpose },
+  };
 }
 
-export async function getCompany(inn) {
-  await delay(150);
-  if (!session) fail(401);
-  if (!/^(\d{10}|\d{12})$/.test(inn)) fail(422, 'ИНН должен содержать 10 или 12 цифр');
-  const p = persona(inn);
-  if (!p) fail(404, 'Компания не найдена');
-  return {
-    inn: p.inn,
-    name: p.name,
-    legal_form: p.type === 'IP' ? 'ИП' : 'ООО',
-    reg_date: p.enrichment.egrul.registered_at,
-    status: p.enrichment.egrul.status,
-    region: p.enrichment.egrul.region,
-  };
+// Ориентировочный лимит по обороту, как у бэка: платёж не больше 40% среднемесячного оборота, срок около 24 месяцев.
+export async function getOffers() {
+  await delay();
+  requireClient();
+  const p = personaByLogin(session.username);
+  const turnover = Number(p.enrichment.fns.revenue_last_year);
+  const available = (0.4 * turnover) / 12;
+  const [y1, m1] = p.enrichment.egrul.registered_at.split('-').map(Number);
+  const [y2, m2] = REFERENCE_DATE.split('-').map(Number);
+  const age = (y2 - y1) * 12 + m2 - m1;
+  return PRODUCTS.map((prod) => {
+    const term = Math.min(Math.max(24, prod.min_term_months), prod.max_term_months);
+    const rate = midRate(prod) / 100 / 12;
+    let amount = null;
+    let reason = null;
+    if (age < prod.min_business_age_months) reason = `Бизнес работает меньше ${prod.min_business_age_months} мес.`;
+    else if (turnover < Number(prod.min_annual_revenue)) reason = 'Оборот по счёту за год ниже минимума продукта';
+    else {
+      amount = Math.floor(Math.min((available * (1 - Math.pow(1 + rate, -term))) / rate, Number(prod.max_amount)) / 1000) * 1000;
+      if (amount < Number(prod.min_amount)) {
+        amount = null;
+        reason = 'Оборотов недостаточно для минимальной суммы продукта';
+      }
+    }
+    return {
+      product_id: prod.id,
+      name: prod.name,
+      eligible: amount !== null,
+      available_amount: amount === null ? null : money(amount),
+      reference_term_months: term,
+      rate_from: prod.rate_from,
+      reason,
+      basis: 'Ориентировочно, по оборотам за 12 месяцев: без проверки в реестрах и бюро кредитных историй',
+    };
+  });
 }
 
 // --- Заявки клиента ---
 
 function validateTerms(data, partial = false) {
-  if (!partial || data.inn !== undefined) {
+  if (data.inn !== undefined && data.inn !== null) {
     if (typeof data.inn !== 'string' || !/^(\d{10}|\d{12})$/.test(data.inn)) fail(422, 'ИНН должен содержать 10 или 12 цифр');
-    if (!persona(data.inn)) fail(422, 'Компания с таким ИНН не найдена в синтетических данных');
+    if (partial) schemaError('inn', 'extra_forbidden');
   }
   if ((!partial || data.product_id !== undefined) && !product(data.product_id)) fail(422, 'Неизвестный продукт');
   if (!partial || data.purpose !== undefined) {
@@ -228,10 +309,12 @@ export async function createApplication(data) {
   sync();
   requireClient();
   validateTerms(data);
+  const own = personaByLogin(session.username);
+  if (data.inn && data.inn !== own.inn) fail(403, 'Заявку можно подать только от своей компании');
   const app = {
     id: crypto.randomUUID(),
     owner_id: session.username,
-    inn: data.inn,
+    inn: own.inn,
     product_id: product(data.product_id).id,
     amount: money(data.amount),
     term_months: Number(data.term_months),
@@ -244,6 +327,7 @@ export async function createApplication(data) {
     events: [{ status: 'draft', created_at: now() }],
     info_request: null,
     signing_code: null,
+    steps: [],
     _reviews: [],
   };
   checkLimits(app);
@@ -315,7 +399,7 @@ function applyDecision(app, decision) {
   setStatus(app, decision.outcome);
 }
 
-export async function submitApplication(id) {
+export async function submitApplication(id, body = {}) {
   await delay(600);
   sync();
   requireClient();
@@ -325,12 +409,26 @@ export async function submitApplication(id) {
     if (app.events.some((e) => e.status === 'submitted')) return clientView(app);
     fail(409);
   }
+  if (body.consent_bki !== true) fail(422, 'Для отправки заявки нужно согласие на запрос в бюро кредитных историй');
+  app._consent = { kind: 'bki_request', text_version: CONSENT.version, given_at: now() };
   const p = persona(app.inn);
   setStatus(app, 'submitted');
+  for (const stage of ['checking', 'enrichment', 'scoring']) setStatus(app, stage);
   app.scoring = structuredClone(p.scoring);
   setStatus(app, 'scored');
   applyDecision(app, autoDecision(app, p.outcome, p.reasons, p.next_steps));
+  recordRun(app);
   save();
+  return clientView(app);
+}
+
+// В моке источники не отказывают, повторять нечего.
+export async function retryApplication(id) {
+  await delay();
+  sync();
+  requireClient();
+  const app = getOwn(id);
+  if (app.status === 'draft') fail(409, 'Nothing to retry');
   return clientView(app);
 }
 
@@ -353,6 +451,8 @@ export async function sendInfo(id, answers) {
   }
   app._info = { ...(app._info || {}), ...answers };
   app.info_request = null;
+  setStatus(app, 'submitted');
+  for (const stage of ['checking', 'enrichment', 'scoring']) setStatus(app, stage);
   setStatus(app, 'scored');
   if (app._bankInfo) {
     // Дозапрос сделал сотрудник: после ответа заявка снова у него.
@@ -371,6 +471,7 @@ export async function sendInfo(id, answers) {
     };
     applyDecision(app, autoDecision(app, after.outcome, after.reasons, after.next_steps));
   }
+  recordRun(app, { reused: true });
   save();
   return clientView(app);
 }
@@ -429,6 +530,15 @@ function bankView(app) {
     client: { name: p.name, inn: p.inn, type: p.type },
     enrichment: structuredClone(p.enrichment),
     reviews: structuredClone(app._reviews || []),
+    steps: structuredClone(app.steps ?? []),
+    sources: Object.keys(SOURCE_LABELS).map((source) => ({
+      source,
+      label: SOURCE_LABELS[source],
+      internal: source === 'crm' || source === 'abs_turnover',
+      attempts: [{ attempt: 1, status: 'ok', error: null, duration_ms: 120, requested_at: app.created_at }],
+      response: source === 'crm' ? { company: { name: p.name, inn: p.inn } } : (p.enrichment[source] ?? null),
+    })),
+    consents: app._consent ? [structuredClone(app._consent)] : [],
   };
 }
 
@@ -442,7 +552,7 @@ export async function bankListApplications({ status, limit = 20, offset = 0 } = 
     if (!filter.length || filter.some((s) => !STATUS_LIST.includes(s))) fail(422, 'Unknown application status');
   }
   return Object.values(db.applications)
-    .filter((a) => !filter || filter.includes(a.status))
+    .filter((a) => (filter ? filter.includes(a.status) : a.status !== 'draft')) // черновики банку не видны
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
     .slice(offset, offset + limit)
     .map((a) => ({

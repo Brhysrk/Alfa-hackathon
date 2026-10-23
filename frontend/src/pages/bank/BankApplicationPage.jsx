@@ -155,7 +155,17 @@ export default function BankApplicationPage({ id, products = {}, onBack }) {
             ) : (
               <p className="text-alfa-gray-500">Данные ещё не получены.</p>
             )}
-            <p className="mt-3 text-xs text-alfa-gray-500">Синтетические данные демо, внешние реестры не вызываются.</p>
+            <p className="mt-3 text-xs text-alfa-gray-500">
+              Данные взяты из снимка заявки, полученного при проверке. Синтетические данные демо, внешние реестры не вызываются.
+            </p>
+          </Card>
+
+          <Card title="Запросы к источникам">
+            <SourceLog sources={app.sources} consents={app.consents} />
+          </Card>
+
+          <Card title="Журнал конвейера">
+            <PipelineLog steps={app.steps} />
           </Card>
 
           {app.reviews?.length > 0 && (
@@ -555,6 +565,93 @@ function BackButton({ onClick }) {
     </button>
   );
 }
+
+const ATTEMPT_STATUS = {
+  ok: 'ответ получен',
+  timeout: 'нет ответа за время ожидания',
+  unavailable: 'сервис недоступен',
+  not_found: 'данных нет',
+  error: 'ответ не соответствует контракту',
+};
+
+// Все попытки запросов к источникам и сырой ответ каждого: по ним видно, на чём основано решение.
+function SourceLog({ sources = [], consents = [] }) {
+  if (!sources.length) return <p className="text-alfa-gray-500">Запросов к источникам пока не было.</p>;
+  return (
+    <div className="space-y-3">
+      <ul className="space-y-3">
+        {sources.map((source) => (
+          <li key={source.source} className="rounded-2xl bg-alfa-gray-50 p-4 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-semibold">{source.label}</h3>
+              <span className="rounded-full bg-alfa-gray-100 px-2 py-0.5 text-xs">
+                {source.internal ? 'система банка' : 'внешний источник'}
+              </span>
+            </div>
+            <ul className="mt-2 space-y-1 text-sm">
+              {source.attempts.map((a) => (
+                <li key={a.attempt} className={a.status === 'ok' ? '' : 'text-alfa-red-dark'}>
+                  Попытка {a.attempt}: {ATTEMPT_STATUS[a.status] ?? a.status}, {a.duration_ms} мс
+                  <span className="text-alfa-gray-500"> · {formatTime(a.requested_at)}</span>
+                  {a.error && <span className="block text-xs text-alfa-gray-500">{a.error}</span>}
+                </li>
+              ))}
+            </ul>
+            {source.response && (
+              <details className="mt-2">
+                <summary className="cursor-pointer text-sm text-alfa-gray-500 hover:text-ink">Ответ источника</summary>
+                <pre className="mt-2 max-h-72 overflow-auto rounded-xl bg-surface p-3 text-xs">{JSON.stringify(source.response, null, 2)}</pre>
+              </details>
+            )}
+          </li>
+        ))}
+      </ul>
+      {consents.map((c) => (
+        <p key={c.given_at} className="text-sm text-alfa-gray-500">
+          Согласие клиента на запрос кредитной истории: дано {formatDateTime(c.given_at)}, версия текста {c.text_version}.
+        </p>
+      ))}
+    </div>
+  );
+}
+
+// Этапы последнего прогона конвейера с подробностями, которые клиент не видит.
+function PipelineLog({ steps = [] }) {
+  if (!steps.length) return <p className="text-alfa-gray-500">Конвейер ещё не запускался.</p>;
+  return (
+    <ol className="space-y-3">
+      {steps.map((step, i) => (
+        <li key={i} className="rounded-2xl bg-alfa-gray-50 p-4 min-w-0">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="font-semibold">
+              {step.status === 'failed' ? '⚠ ' : ''}
+              {STEP_TITLES[step.step] ?? step.step}
+            </h3>
+            <span className="text-sm text-alfa-gray-500 tabular-nums">
+              {formatTime(step.started_at)} – {formatTime(step.finished_at)}
+            </span>
+          </div>
+          <p className={`mt-1 text-sm ${step.status === 'failed' ? 'text-alfa-red-dark' : ''}`}>{step.text}</p>
+          {step.details && Object.keys(step.details).length > 0 && (
+            <details className="mt-2">
+              <summary className="cursor-pointer text-sm text-alfa-gray-500 hover:text-ink">Подробности</summary>
+              <pre className="mt-2 max-h-72 overflow-auto rounded-xl bg-surface p-3 text-xs">{JSON.stringify(step.details, null, 2)}</pre>
+            </details>
+          )}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+const STEP_TITLES = {
+  checking: 'Проверка заявки',
+  enrichment: 'Данные из источников',
+  scoring: 'Скоринг',
+  decision: 'Кредитное решение',
+  interrupted: 'Обработка прервана',
+  internal: 'Внутренняя ошибка',
+};
 
 function Card({ title, children }) {
   return (

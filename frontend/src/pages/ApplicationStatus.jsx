@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   getApplication,
+  retryApplication,
   sendInfo,
   acceptOffer,
   declineOffer,
@@ -12,26 +13,22 @@ import AssistantPanel from '../components/AssistantPanel';
 
 const POLL_MS = 2000;
 
-// Шаги трекера по статусам API v0.4. statuses: какие статусы заявки относятся к шагу.
-// Шаг ручной проверки показываем, только если заявка через неё проходила.
-const STEPS = [
-  { title: 'Заявка отправлена', statuses: ['draft', 'submitted'] },
-  { title: 'Оценка риска', statuses: ['scored'] },
-  { title: 'Проверка специалистом', statuses: ['manual_review'], optional: true },
-  { title: 'Решение', statuses: ['approved', 'counter_offer', 'info_requested', 'rejected', 'cancelled'] },
-  { title: 'Подписание', statuses: ['signing'] },
-  { title: 'Деньги на счёте', statuses: ['issued'] },
+// Этапы конвейера на стороне банка. Их состояние берётся из журнала app.steps (GET /applications/{id}).
+const PIPELINE = [
+  { key: 'checking', title: 'Проверка заявки' },
+  { key: 'enrichment', title: 'Данные о компании' },
+  { key: 'scoring', title: 'Оценка риска' },
+  { key: 'decision', title: 'Решение' },
 ];
-
-function stepsFor(app) {
-  const reviewed = app.status === 'manual_review' || app.events?.some((e) => e.status === 'manual_review');
-  return STEPS.filter((s) => !s.optional || reviewed);
-}
+const PROCESSING = ['submitted', 'checking', 'enrichment', 'scoring'];
 
 // Что сейчас происходит, человеческим языком.
 const STATUS_HINTS = {
   draft: 'Заявка сохранена как черновик.',
-  submitted: 'Заявка у нас, проверяем данные о компании и оцениваем риск.',
+  submitted: 'Заявка у нас, сейчас начнём проверку. Страницу обновлять не нужно.',
+  checking: 'Проверяем, что условия заявки соответствуют продукту.',
+  enrichment: 'Запрашиваем данные о компании: реестры, налоговую, суды и кредитную историю.',
+  scoring: 'Оцениваем риск и готовим решение.',
   scored: 'Оценка риска готова, готовим решение.',
   manual_review: 'Заявку смотрит кредитный специалист. Решение появится здесь, страницу можно не обновлять.',
   approved: 'Банк одобрил кредит. Проверьте условия и примите предложение.',
@@ -45,11 +42,11 @@ const STATUS_HINTS = {
 
 // Экран статуса заявки. Опрашивает сервер, пока заявка в обработке,
 // и показывает решение и следующее действие клиента.
-export default function ApplicationStatus({ application: initial, productName, onBack }) {
+export default function ApplicationStatus({ application: initial, productName, onBack, onProducts }) {
   const [app, setApp] = useState(initial);
   const [pollError, setPollError] = useState('');
 
-  const polling = shouldPoll(app.status);
+  const polling = shouldPoll(app);
 
   useEffect(() => {
     if (!polling) return;
@@ -67,7 +64,7 @@ export default function ApplicationStatus({ application: initial, productName, o
   return (
     <main className="mx-auto max-w-6xl px-4 py-10">
       <button onClick={onBack} className="text-alfa-gray-500 hover:text-ink">
-        ← Все продукты
+        ← Мои заявки
       </button>
       <div className="mt-4 flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="text-3xl font-bold">Заявка № {shortId(app.id)}</h1>
@@ -83,8 +80,8 @@ export default function ApplicationStatus({ application: initial, productName, o
         <div className="space-y-6 min-w-0">
           <section className="rounded-3xl bg-surface p-6">
             <p className="text-sm text-alfa-gray-500">Сейчас</p>
-            <h2 className="mt-1 text-2xl font-bold">{statusLabel(app.status)}</h2>
-            <p className="mt-2 text-lg">{STATUS_HINTS[app.status]}</p>
+            <h2 className="mt-1 text-2xl font-bold">{app.next_action === 'retry_check' ? 'Проверка остановилась' : statusLabel(app.status)}</h2>
+            <p className="mt-2 text-lg">{app.next_action === 'retry_check' ? 'Заявка сохранена, проверку можно повторить.' : STATUS_HINTS[app.status]}</p>
             {pollError && (
               <p role="alert" className="mt-4 rounded-xl bg-alfa-red/10 px-4 py-3 text-sm text-alfa-red-dark">
                 {pollError}. Пробуем ещё раз…
@@ -92,7 +89,7 @@ export default function ApplicationStatus({ application: initial, productName, o
             )}
           </section>
 
-          <Outcome app={app} onChange={setApp} onBack={onBack} />
+          <Outcome app={app} onChange={setApp} onBack={onBack} onProducts={onProducts} />
 
           {app.decision && (
             <AssistantPanel
@@ -113,30 +110,24 @@ export default function ApplicationStatus({ application: initial, productName, o
 // --- Трекер ---
 
 function Tracker({ app, polling }) {
-  const steps = stepsFor(app);
-  const current = stepIndex(steps, app.status);
-  const finishedBad = app.status === 'rejected' || app.status === 'cancelled';
+  const items = trackerItems(app);
 
   return (
     <section className="rounded-3xl bg-surface p-6 lg:sticky lg:top-6">
       <h2 className="text-lg font-bold">Ход заявки</h2>
       <ol className="mt-5">
-        {steps.map((step, i) => {
-          const done = i < current || (i === current && !polling && !finishedBad && app.status === 'issued');
-          const active = i === current && !done;
-          const time = stepTime(app.events, step.statuses);
-          const last = i === steps.length - 1;
+        {items.map((item, i) => {
+          const last = i === items.length - 1;
           return (
-            <li key={step.title} className="relative flex gap-4 pb-6 last:pb-0">
+            <li key={item.title} className="relative flex gap-4 pb-6 last:pb-0">
               {!last && (
-                <span
-                  className={`absolute left-[11px] top-7 bottom-1 w-0.5 ${i < current ? 'bg-alfa-red' : 'bg-alfa-gray-100'}`}
-                />
+                <span className={`absolute left-[11px] top-7 bottom-1 w-0.5 ${item.state === 'done' ? 'bg-alfa-red' : 'bg-alfa-gray-100'}`} />
               )}
-              <StepDot done={done} active={active} bad={active && finishedBad} pulse={active && polling} />
+              <StepDot state={item.state} pulse={item.state === 'active' && polling} />
               <div className="min-w-0">
-                <p className={`font-medium ${i > current ? 'text-alfa-gray-500' : ''}`}>{step.title}</p>
-                {time && <p className="text-sm text-alfa-gray-500">{formatTime(time)}</p>}
+                <p className={`font-medium ${item.state === 'pending' ? 'text-alfa-gray-500' : ''}`}>{item.title}</p>
+                {item.text && item.state !== 'pending' && <p className="text-sm text-alfa-gray-500">{item.text}</p>}
+                {item.time && <p className="text-sm text-alfa-gray-500">{formatTime(item.time)}</p>}
               </div>
             </li>
           );
@@ -162,19 +153,70 @@ function Tracker({ app, polling }) {
   );
 }
 
-function StepDot({ done, active, bad, pulse }) {
-  if (done) {
+// Строки трекера: этапы конвейера из журнала, затем проверка специалистом, подписание и выдача.
+// state: done, active, failed, pending или bad (заявка закрыта).
+function trackerItems(app) {
+  const byStep = Object.fromEntries((app.steps ?? []).map((s) => [s.step, s]));
+  const processing = PROCESSING.includes(app.status);
+  const stopped = app.next_action === 'retry_check';
+  const items = [
+    { title: 'Заявка отправлена', state: app.status === 'draft' ? 'pending' : 'done', time: eventTime(app.events, 'submitted') },
+  ];
+  let activeAssigned = false;
+  for (const stage of PIPELINE) {
+    const step = byStep[stage.key];
+    // Пока идёт повтор, сбой прошлого запуска не показываем: он уже не актуален.
+    if (step && !(step.status === 'failed' && processing && !stopped)) {
+      items.push({ title: stage.title, state: step.status === 'ok' ? 'done' : 'failed', text: step.text, time: step.finished_at });
+    } else if (processing && !stopped && !activeAssigned) {
+      activeAssigned = true;
+      items.push({ title: stage.title, state: 'active' });
+    } else {
+      items.push({ title: stage.title, state: !processing && app.status !== 'draft' ? 'done' : 'pending' });
+    }
+  }
+  const reviewed = app.status === 'manual_review' || app.events?.some((e) => e.status === 'manual_review');
+  if (reviewed) {
+    items.push({ title: 'Проверка специалистом', state: app.status === 'manual_review' ? 'active' : 'done', time: eventTime(app.events, 'manual_review') });
+  }
+  if (app.status === 'rejected' || app.status === 'cancelled') {
+    items.push({
+      title: app.status === 'rejected' ? 'Отказ по заявке' : 'Вы отказались от предложения',
+      state: 'bad',
+      time: eventTime(app.events, app.status),
+    });
+  } else {
+    const signed = app.status === 'issued';
+    items.push({ title: 'Подписание', state: signed ? 'done' : app.status === 'signing' ? 'active' : 'pending', time: eventTime(app.events, 'signing') });
+    items.push({ title: 'Деньги на счёте', state: signed ? 'done' : 'pending', time: signed ? eventTime(app.events, 'issued') : null });
+  }
+  return items;
+}
+
+function StepDot({ state, pulse }) {
+  if (state === 'done') {
     return (
       <span className="relative z-10 h-6 w-6 shrink-0 rounded-full bg-alfa-red text-white text-xs font-bold flex items-center justify-center">
         ✓
       </span>
     );
   }
-  if (active) {
+  if (state === 'failed') {
+    return (
+      <span
+        role="img"
+        aria-label="Этап не выполнен"
+        className="relative z-10 h-6 w-6 shrink-0 rounded-full bg-alfa-red-dark text-white text-xs font-bold flex items-center justify-center"
+      >
+        !
+      </span>
+    );
+  }
+  if (state === 'active' || state === 'bad') {
     return (
       <span className="relative z-10 h-6 w-6 shrink-0 flex items-center justify-center">
         {pulse && <span className="absolute inset-0 rounded-full bg-alfa-red/30 animate-ping" />}
-        <span className={`relative h-6 w-6 rounded-full border-[6px] ${bad ? 'border-alfa-gray-500' : 'border-alfa-red'} bg-surface`} />
+        <span className={`relative h-6 w-6 rounded-full border-[6px] ${state === 'bad' ? 'border-alfa-gray-500' : 'border-alfa-red'} bg-surface`} />
       </span>
     );
   }
@@ -185,8 +227,9 @@ function StepDot({ done, active, bad, pulse }) {
 
 // Что может сделать клиент, решает next_action с бэка: accept_or_decline, provide_info, sign,
 // wait_review, submit или none. Статус нужен только для текста и вида панели.
-function Outcome({ app, onChange, onBack }) {
+function Outcome({ app, onChange, onBack, onProducts }) {
   const d = app.decision;
+  if (app.next_action === 'retry_check') return <RetryCheck app={app} onChange={onChange} />;
   if (app.next_action === 'accept_or_decline') {
     return app.status === 'counter_offer' ? (
       <Offer app={app} onChange={onChange} title="Сравните условия" compare />
@@ -205,7 +248,7 @@ function Outcome({ app, onChange, onBack }) {
           <ByOfficer decision={d} />
           <Reasons reasons={d?.reasons} />
           {d?.next_steps && <NextSteps text={d.next_steps} />}
-          <button onClick={onBack} className={secondaryButton + ' mt-6'}>
+          <button onClick={onProducts} className={secondaryButton + ' mt-6'}>
             Посмотреть другие продукты
           </button>
         </Panel>
@@ -224,14 +267,14 @@ function Outcome({ app, onChange, onBack }) {
           </div>
           {d && <Terms decision={d} />}
           <button onClick={onBack} className={secondaryButton + ' mt-6'}>
-            На главную
+            К моим заявкам
           </button>
         </Panel>
       );
     case 'cancelled':
       return (
         <Panel>
-          <button onClick={onBack} className={primaryButton}>
+          <button onClick={onProducts} className={primaryButton}>
             Подобрать другой кредит
           </button>
         </Panel>
@@ -253,6 +296,39 @@ function Outcome({ app, onChange, onBack }) {
     default:
       return null;
   }
+}
+
+// Сбой источника данных или модели: введённое сохранено, повтор запрашивает только недостающее.
+function RetryCheck({ app, onChange }) {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const failed = [...(app.steps ?? [])].reverse().find((s) => s.status === 'failed');
+
+  async function retry() {
+    setError('');
+    setLoading(true);
+    try {
+      onChange(await retryApplication(app.id));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <Panel>
+      <h2 className="text-xl font-bold">Проверку нужно повторить</h2>
+      <p className="mt-2">{failed?.text ?? 'Не удалось завершить проверку заявки.'}</p>
+      <p className="mt-2 text-alfa-gray-500">
+        Заявка и введённые данные сохранены. Данные, которые уже получены, повторно не запрашиваются.
+      </p>
+      {error && <ErrorBox>{error}</ErrorBox>}
+      <button onClick={retry} disabled={loading} className={primaryButton + ' mt-6'}>
+        {loading ? 'Повторяем…' : 'Повторить проверку'}
+      </button>
+    </Panel>
+  );
 }
 
 function Offer({ app, onChange, title, compare = false }) {
@@ -530,15 +606,10 @@ function ErrorBox({ children }) {
 
 // --- Вспомогательное ---
 
-function stepIndex(steps, status) {
-  const i = steps.findIndex((s) => s.statuses.includes(status));
-  return i === -1 ? 0 : i;
-}
-
-// Время шага: последнее событие с одним из статусов шага.
-function stepTime(events = [], statuses) {
+// Время этапа: последнее событие с таким статусом.
+function eventTime(events = [], status) {
   for (let i = events.length - 1; i >= 0; i--) {
-    if (statuses.includes(events[i].status)) return events[i].created_at;
+    if (events[i].status === status) return events[i].created_at;
   }
   return null;
 }

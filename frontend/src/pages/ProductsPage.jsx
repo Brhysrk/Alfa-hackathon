@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
-import { getProducts, getMyCompany, listApplications, sameProduct } from '../api/client';
+import { getOffers, getProducts, sameProduct } from '../api/client';
 import AssistantPanel from '../components/AssistantPanel';
-import StatusBadge from '../components/StatusBadge';
-import { formatDateTime, formatMonths, formatRub } from '../utils/format';
+import { formatMonths, formatRub } from '../utils/format';
 
 // Цели клиента. Выбор цели подсвечивает подходящий продукт как «Рекомендуем»
 // и передаёт цель в форму заявки, если она есть в product.purposes.
@@ -15,18 +14,16 @@ const GOALS = [
   { key: 'urgent', label: 'Срочно и немного', purpose: 'Срочные расходы', productId: 'EXP' },
 ];
 
-// Экран выбора продукта. onSelect(product, purpose) вызывается по кнопке «Оформить»,
-// onOpen(application) открывает уже поданную заявку.
-export default function ProductsPage({ onSelect, onOpen }) {
+// Экран выбора продукта. onSelect(product, purpose) вызывается по кнопке «Оформить».
+// company и lastRequest приходят из профиля клиента (GET /me).
+export default function ProductsPage({ company, lastRequest, onSelect }) {
   const [products, setProducts] = useState(null);
   const [error, setError] = useState('');
   const [goal, setGoal] = useState(null);
   // Продукт, который посоветовал ассистент.
   const [aiProductId, setAiProductId] = useState(null);
-  // Заявки клиента с сервера: после повторного входа их видно здесь.
-  const [applications, setApplications] = useState([]);
-  // Демо-компания клиента и её типовая заявка.
-  const [company, setCompany] = useState(null);
+  // Предварительные лимиты по оборотам счёта: { product_id: offer }.
+  const [offers, setOffers] = useState({});
 
   function load() {
     setError('');
@@ -40,24 +37,16 @@ export default function ProductsPage({ onSelect, onOpen }) {
     getProducts()
       .then(setProducts)
       .catch((e) => setError(e.message));
-    listApplications({ limit: 20 })
-      .then(setApplications)
-      .catch(() => {});
-    getMyCompany()
-      .then(setCompany)
+    getOffers()
+      .then((list) => setOffers(Object.fromEntries(list.map((o) => [o.product_id, o]))))
       .catch(() => {});
   }, []);
 
   // Без выбранной цели рекомендуем продукт из типовой заявки компании.
-  const recommendedId = goal?.productId ?? aiProductId ?? company?.product_id;
-  const productName = (id) => products?.find((p) => sameProduct(p.id, id))?.name ?? id;
+  const recommendedId = goal?.productId ?? aiProductId ?? lastRequest?.product_id;
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-10">
-      {applications.length > 0 && (
-        <MyApplications applications={applications} productName={productName} onOpen={onOpen} />
-      )}
-
       <h1 className="text-3xl font-bold">Выберите кредит</h1>
       <p className="mt-2 text-alfa-gray-500 text-lg">
         Расскажите, на что нужны деньги, и мы подскажем подходящий вариант.
@@ -126,6 +115,7 @@ export default function ProductsPage({ onSelect, onOpen }) {
                   key={product.id}
                   product={product}
                   recommended={sameProduct(product.id, recommendedId)}
+                  offer={offers[product.id]}
                   onSelect={() => onSelect?.(product, purposeFor(product, goal))}
                 />
               ))}
@@ -139,32 +129,7 @@ export default function ProductsPage({ onSelect, onOpen }) {
   );
 }
 
-function MyApplications({ applications, productName, onOpen }) {
-  return (
-    <section className="mb-10">
-      <h2 className="text-xl font-bold">Ваши заявки</h2>
-      <div className="mt-4 grid gap-3 md:grid-cols-2">
-        {applications.map((a) => (
-          <button
-            key={a.id}
-            onClick={() => onOpen?.(a)}
-            className="flex items-center justify-between gap-4 rounded-2xl bg-surface p-4 text-left transition hover:shadow-[0_4px_16px_rgba(11,31,53,0.1)]"
-          >
-            <span className="min-w-0">
-              <span className="block font-semibold truncate">{productName(a.product_id)}</span>
-              <span className="block text-sm text-alfa-gray-500">
-                {formatRub(a.amount)} на {formatMonths(a.term_months)} · {formatDateTime(a.created_at)}
-              </span>
-            </span>
-            <StatusBadge status={a.status} />
-          </button>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function ProductCard({ product, recommended, onSelect }) {
+function ProductCard({ product, recommended, offer, onSelect }) {
   const hasAmount = product.min_amount != null && product.max_amount != null;
   const hasTerm = product.min_term_months != null && product.max_term_months != null;
 
@@ -220,6 +185,22 @@ function ProductCard({ product, recommended, onSelect }) {
 
       {product.purposes?.length > 0 && (
         <p className="mt-4 text-sm text-alfa-gray-500">Подходит для: {product.purposes.join(', ').toLowerCase()}</p>
+      )}
+
+      {offer && (
+        <div className={`mt-5 rounded-2xl p-4 ${offer.eligible ? 'bg-alfa-red/5' : 'bg-alfa-gray-50'}`} title={offer.basis}>
+          {offer.eligible ? (
+            <>
+              <p className="text-sm text-alfa-gray-500">Вам предварительно доступно до</p>
+              <p className="mt-1 text-xl font-bold">{formatRub(offer.available_amount)}</p>
+              <p className="mt-1 text-xs text-alfa-gray-500">
+                на {formatMonths(offer.reference_term_months)}, по оборотам счёта. Итог банк назовёт после проверки заявки
+              </p>
+            </>
+          ) : (
+            <p className="text-sm">Сейчас недоступно: {offer.reason?.toLowerCase()}</p>
+          )}
+        </div>
       )}
 
       <div className="mt-auto pt-6">

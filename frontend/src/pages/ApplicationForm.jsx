@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { createApplication, submitApplication, fieldErrors, getCompany, getMyCompany, sameProduct } from '../api/client';
+import { useState } from 'react';
+import { createApplication, submitApplication, fieldErrors, sameProduct } from '../api/client';
 
 // Если в каталоге нет лимитов продукта, берём общие.
 const DEFAULT_LIMITS = { minAmount: 100000, maxAmount: 30000000, minTerm: 3, maxTerm: 60 };
@@ -8,7 +8,8 @@ const DEFAULT_PURPOSES = ['Закупка товара', 'Пополнение �
 const PURPOSE_MAX = 500;
 
 // Форма заявки. Создаёт черновик, сразу отправляет его и вызывает onSubmitted(application).
-export default function ApplicationForm({ product, purpose: initialPurpose, onBack, onSubmitted }) {
+// Компания клиента и текст согласия приходят в me (GET /me): ИНН вводить не нужно.
+export default function ApplicationForm({ product, purpose: initialPurpose, me, onBack, onSubmitted }) {
   const limits = {
     minAmount: Number(product.min_amount ?? DEFAULT_LIMITS.minAmount),
     maxAmount: Number(product.max_amount ?? DEFAULT_LIMITS.maxAmount),
@@ -17,64 +18,31 @@ export default function ApplicationForm({ product, purpose: initialPurpose, onBa
   };
   const purposes = product.purposes ?? [];
 
-  const [amount, setAmount] = useState(clamp(1500000, limits.minAmount, limits.maxAmount));
-  const [term, setTerm] = useState(clamp(12, limits.minTerm, limits.maxTerm));
-  const [purpose, setPurpose] = useState(initialPurpose ?? '');
-  const [inn, setInn] = useState('');
+  const company = me?.company;
+  const consent = me?.consents?.bki_request;
+  // Типовая заявка клиента из профиля подставляется, если это тот же продукт.
+  const last = me?.last_request && sameProduct(me.last_request.product_id, product.id) ? me.last_request : null;
+
+  const [amount, setAmount] = useState(clamp(Number(last?.amount ?? 1500000), limits.minAmount, limits.maxAmount));
+  const [term, setTerm] = useState(clamp(last?.term_months ?? 12, limits.minTerm, limits.maxTerm));
+  const [purpose, setPurpose] = useState(initialPurpose || last?.purpose || '');
   const [agree, setAgree] = useState(false);
 
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [loading, setLoading] = useState(false);
-  // Черновик, который уже создан на сервере. Нужен, чтобы после ошибки 503 отправить его повторно.
+  // Черновик, который уже создан на сервере. Нужен, чтобы после ошибки отправить его повторно.
   const [draft, setDraft] = useState(null);
-  // Демо-компания текущего клиента: ИНН и её типовая заявка.
-  const [company, setCompany] = useState(null);
-  // Карточка компании по введённому ИНН (GET /companies/{inn}): название, статус, регион.
-  const [found, setFound] = useState(null);
-
-  useEffect(() => {
-    let alive = true;
-    getMyCompany()
-      .then((c) => {
-        if (!alive || !c) return;
-        setCompany(c);
-        setInn(c.inn);
-        if (sameProduct(c.product_id, product.id)) {
-          setAmount(Number(c.amount));
-          setTerm(c.term_months);
-          setPurpose((p) => p || c.purpose);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [product.id]);
-
-  // Как только ИНН набран полностью, показываем, какая это компания.
-  useEffect(() => {
-    if (!/^(\d{10}|\d{12})$/.test(inn)) return;
-    let alive = true;
-    getCompany(inn)
-      .then((c) => alive && setFound(c))
-      .catch((e) => alive && setFound({ error: e.status === 404 ? 'Компания с таким ИНН не найдена' : e.message }));
-    return () => {
-      alive = false;
-    };
-  }, [inn]);
-  const companyInfo = found && (found.error || found.inn === inn) ? found : null;
 
   function validate() {
     const e = {};
-    if (!/^(\d{10}|\d{12})$/.test(inn)) e.inn = 'ИНН состоит из 10 цифр для ООО или 12 цифр для ИП';
     if (amount < limits.minAmount || amount > limits.maxAmount) {
       e.amount = `Сумма от ${formatRub(limits.minAmount)} до ${formatRub(limits.maxAmount)}`;
     }
     if (term < limits.minTerm || term > limits.maxTerm) e.term_months = `Срок от ${limits.minTerm} до ${limits.maxTerm} месяцев`;
     if (!purpose.trim()) e.purpose = 'Укажите, на что нужны деньги';
     else if (purpose.length > PURPOSE_MAX) e.purpose = `Не больше ${PURPOSE_MAX} символов`;
-    if (!agree) e.agree = 'Нужно согласие на проверку данных';
+    if (!agree) e.agree = 'Нужно согласие на запрос кредитной истории';
     return e;
   }
 
@@ -90,7 +58,6 @@ export default function ApplicationForm({ product, purpose: initialPurpose, onBa
       let app = draft;
       if (!app) {
         app = await createApplication({
-          inn,
           product_id: product.id,
           amount: amount.toFixed(2),
           term_months: term,
@@ -98,7 +65,7 @@ export default function ApplicationForm({ product, purpose: initialPurpose, onBa
         });
         setDraft(app);
       }
-      const submitted = await submitApplication(app.id);
+      const submitted = await submitApplication(app.id, { consent: agree });
       onSubmitted?.(submitted);
     } catch (e) {
       if (e.status === 422) {
@@ -171,40 +138,20 @@ export default function ApplicationForm({ product, purpose: initialPurpose, onBa
           </Card>
 
           <Card title="Ваша компания">
-            <div>
-              <span className="text-sm text-alfa-gray-500">ИНН</span>
-              <TextInput
-                value={inn}
-                onChange={(v) => change(setInn, 'inn')(v.replace(/\D/g, '').slice(0, 12))}
-                inputMode="numeric"
-                placeholder="10 цифр для ООО, 12 для ИП"
-                invalid={!!errors.inn}
-              />
-              <ErrorText>{errors.inn}</ErrorText>
-              {companyInfo?.error && <p className="mt-2 text-sm text-alfa-red-dark">{companyInfo.error}</p>}
-              {companyInfo && !companyInfo.error && (
-                <div className="mt-3 rounded-2xl bg-alfa-gray-50 p-4">
-                  <p className="font-semibold">{companyInfo.name}</p>
-                  <p className="mt-1 text-sm text-alfa-gray-500">
-                    {[companyInfo.status, companyInfo.region, companyInfo.reg_date && `с ${formatDate(companyInfo.reg_date)}`]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </p>
-                </div>
-              )}
-              {company && company.inn !== inn && (
-                <button
-                  type="button"
-                  onClick={() => change(setInn, 'inn')(company.inn)}
-                  className="mt-2 text-sm text-alfa-gray-500 underline hover:text-ink"
-                >
-                  Подставить ИНН {company.name}
-                </button>
-              )}
-            </div>
+            {company && (
+              <div className="rounded-2xl bg-alfa-gray-50 p-4">
+                <p className="font-semibold">{company.name}</p>
+                <p className="mt-1 text-sm text-alfa-gray-500">
+                  ИНН {company.inn} · {company.legal_form} · зарегистрирована {formatDate(company.registered_at)}
+                </p>
+                <p className="mt-1 text-sm text-alfa-gray-500">
+                  {company.representative.role === 'owner' ? 'Предприниматель' : 'Руководитель'}: {company.representative.full_name}
+                </p>
+              </div>
+            )}
             <p className="text-sm text-alfa-gray-500">
-              Остальное мы узнаем сами по ИНН: данные из ЕГРЮЛ/ЕГРИП, налоговой и бюро кредитных историй. Вводить
-              их не нужно.
+              Данные о компании взяты из вашего профиля в банке, вводить их не нужно. Остальное узнаем сами: ЕГРЮЛ/ЕГРИП,
+              налоговую, суды и кредитную историю.
             </p>
           </Card>
         </div>
@@ -237,7 +184,7 @@ export default function ApplicationForm({ product, purpose: initialPurpose, onBa
               }}
               className="mt-1 h-5 w-5 accent-alfa-red"
             />
-            <span className="text-sm">Согласен на проверку данных компании и запрос кредитной истории</span>
+            <span className="text-sm">{consent?.text ?? 'Согласен на запрос кредитной истории компании в бюро кредитных историй'}</span>
           </label>
           <ErrorText>{errors.agree}</ErrorText>
 
@@ -396,19 +343,6 @@ function PurposeField({ value, onChange, templates, error }) {
   );
 }
 
-function TextInput({ value, onChange, invalid, ...props }) {
-  return (
-    <input
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className={`mt-1 w-full rounded-2xl bg-alfa-gray-100 px-4 h-14 text-lg outline-none border-2 transition focus:bg-surface ${
-        invalid ? 'border-alfa-red' : 'border-transparent focus:border-ink/60'
-      }`}
-      {...props}
-    />
-  );
-}
-
 function ErrorText({ children }) {
   if (!children) return null;
   return <p className="mt-1 text-sm text-alfa-red-dark">{children}</p>;
@@ -425,7 +359,7 @@ function Row({ label, value }) {
 
 // Бизнес-ошибки 422 приходят строкой. Подсвечиваем поле, к которому они относятся.
 function errorField(message) {
-  if (/ИНН|[Кк]омпани/.test(message)) return { inn: message };
+  if (/согласи/i.test(message)) return { agree: message };
   if (/[Сс]умм/.test(message)) return { amount: message };
   if (/[Сс]рок/.test(message)) return { term_months: message };
   return {};

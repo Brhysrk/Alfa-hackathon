@@ -269,5 +269,7 @@ class Pipeline:
                                decision=decision, provided_info=run.info))
         item.status = decision["outcome"]
         item.events.append(Event(status=item.status))
-        return "Решение принято", {"outcome": decision["outcome"], "policy_version": decision["policy_version"],
-                                   "reasons": decision["reasons"]}
+        text = ("Заявка передана кредитному специалисту" if decision["outcome"] == "manual_review"
+                else "Решение принято")
+        return text, {"outcome": decision["outcome"], "policy_version": decision["policy_version"],
+                      "reasons": decision["reasons"]}

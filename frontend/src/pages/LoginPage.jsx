@@ -5,11 +5,11 @@ import ThemeToggle from '../components/ThemeToggle';
 
 // Экран входа. После успешного входа вызывает onLogin(username),
 // дальше App.jsx показывает выбор продукта.
-export default function LoginPage({ onLogin }) {
+export default function LoginPage({ onLogin, notice = '' }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(notice);
   const [loading, setLoading] = useState(false);
 
   async function signIn(name, pass) {

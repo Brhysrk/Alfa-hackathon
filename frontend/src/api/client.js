@@ -14,11 +14,38 @@ export { ApiError, fieldErrors } from './errors.js';
 export const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '');
 
-// Токен хранится только в памяти, после перезагрузки страницы нужно войти заново.
+// Токен лежит в sessionStorage вкладки: обновление страницы (F5) не выбрасывает на экран входа,
+// а закрытие вкладки завершает сессию. Токен живёт час, при 401 сессия сбрасывается.
+// В банке вместо этого был бы httpOnly-cookie, недоступный скриптам страницы.
+const SESSION_KEY = 'alfa-session';
 let accessToken = null;
 let role = null; // 'client' или 'bank', приходит при входе
-let currentUser = null; // логин, под которым вошли: по нему находим демо-компанию
+let currentUser = null; // логин, под которым вошли
 let unauthorizedHandler = null;
+
+function storeSession() {
+  try {
+    if (accessToken || (USE_MOCKS && currentUser)) {
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token: accessToken, role, user: currentUser }));
+    } else {
+      sessionStorage.removeItem(SESSION_KEY);
+    }
+  } catch {
+    // sessionStorage недоступен: сессия живёт до перезагрузки страницы
+  }
+}
+
+try {
+  const saved = JSON.parse(sessionStorage.getItem(SESSION_KEY));
+  if (saved && (saved.token || USE_MOCKS)) {
+    accessToken = saved.token ?? null;
+    role = saved.role ?? null;
+    currentUser = saved.user ?? null;
+    if (USE_MOCKS) mock.restore(currentUser, role);
+  }
+} catch {
+  // нет сохранённой сессии
+}
 
 // --- Продукты ---
 
@@ -93,8 +120,14 @@ export function isLoggedIn() {
 export function logout() {
   role = null;
   currentUser = null;
-  if (USE_MOCKS) return mock.logout();
   accessToken = null;
+  storeSession();
+  if (USE_MOCKS) mock.logout();
+}
+
+// Логин текущего пользователя.
+export function getUser() {
+  return currentUser;
 }
 
 // Роль после входа: 'client' или 'bank'. По ней App.jsx выбирает кабинет.
@@ -131,6 +164,8 @@ async function request(method, path, body) {
   if (!response.ok) {
     if (response.status === 401) {
       accessToken = null;
+      role = null;
+      storeSession();
       unauthorizedHandler?.();
     }
     throw new ApiError(response.status, errorMessage(response.status, data), data);
@@ -153,6 +188,7 @@ export async function login(username, password) {
   if (!USE_MOCKS) accessToken = data.access_token;
   currentUser = username;
   role = data.role || 'client';
+  storeSession();
   return data;
 }
 
@@ -167,27 +203,27 @@ export async function getProducts() {
     .sort((a, b) => PRODUCT_ORDER.indexOf(canonicalProductId(a.id)) - PRODUCT_ORDER.indexOf(canonicalProductId(b.id)));
 }
 
-// 12 синтетических компаний с типовой заявкой:
-// [{ login, inn, name, title, key, product_id, amount, term_months, purpose }].
-export function getDemoClients() {
-  return USE_MOCKS ? call('getDemoClients') : request('GET', '/demo/clients');
+// Кто вошёл и от какой компании работает. Компания определяется входом, ИНН клиент не вводит:
+// { login, role, company: { client_id, inn, name, legal_form, registered_at, okved_main, representative } | null,
+//   last_request: { product_id, amount, term_months, purpose } | null, consents: { bki_request: { version, text } } }.
+// Заодно проверяет токен после перезагрузки страницы: при 401 сработает onUnauthorized.
+export async function getMe() {
+  const me = USE_MOCKS ? await call('getMe') : await request('GET', '/me');
+  role = me.role;
+  currentUser = me.login;
+  storeSession();
+  return me;
 }
 
-// Демо-компания текущего клиента или null.
-export async function getMyCompany() {
-  if (!currentUser || role !== 'client') return null;
-  const clients = await getDemoClients();
-  return clients.find((c) => c.login === currentUser) ?? null;
-}
-
-// Карточка компании по ИНН: { inn, name, legal_form, reg_date, status, region }.
-export function getCompany(inn) {
-  return USE_MOCKS ? call('getCompany', inn) : request('GET', `/companies/${enc(inn)}`);
+// Предварительный лимит по оборотам счёта на каждый продукт, до заявки и без запроса в БКИ:
+// [{ product_id, name, eligible, available_amount, reference_term_months, rate_from, reason, basis }].
+export function getOffers() {
+  return USE_MOCKS ? call('getOffers') : request('GET', '/me/offers');
 }
 
 // --- Заявки клиента ---
 
-// data: { inn, product_id, amount, term_months, purpose }. amount строкой: "1500000.00".
+// data: { product_id, amount, term_months, purpose }. amount строкой: "1500000.00". Компания берётся из входа.
 export function createApplication(data) {
   return USE_MOCKS ? call('createApplication', data) : request('POST', '/applications', data);
 }
@@ -205,8 +241,16 @@ export function updateApplication(id, changes) {
   return USE_MOCKS ? call('updateApplication', id, changes) : request('PATCH', `/applications/${enc(id)}`, changes);
 }
 
-export function submitApplication(id) {
-  return USE_MOCKS ? call('submitApplication', id) : request('POST', `/applications/${enc(id)}/submit`);
+// consent: согласие клиента на запрос кредитной истории, без него сервер вернёт 422.
+// Обработка идёт в несколько этапов: ответ приходит сразу, ход заявки видно в steps и status.
+export function submitApplication(id, { consent = false } = {}) {
+  const body = { consent_bki: consent };
+  return USE_MOCKS ? call('submitApplication', id, body) : request('POST', `/applications/${enc(id)}/submit`, body);
+}
+
+// Повтор проверки после сбоя источника данных (next_action === 'retry_check'). Уже полученные данные не запрашиваются.
+export function retryApplication(id) {
+  return USE_MOCKS ? call('retryApplication', id) : request('POST', `/applications/${enc(id)}/retry`);
 }
 
 // answers: ровно ключи из info_request.fields, например { has_bank_statement: true } или { declared_revenue: "3000000" }.
