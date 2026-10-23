@@ -78,6 +78,20 @@ def test_default_scenario_succeeds_on_the_second_attempt(settings):
         assert report['bki']['attempts'] == 2 and report['egrul']['attempts'] == 1
 
 
+def test_demo_persona_with_fns_outage_needs_one_retry(settings):
+    with TestClient(create_app(settings)) as c:
+        h = auth(c, PERSONAS['taxdebt']['login'])
+        url = create(c, h, payload('taxdebt'))
+        stopped = c.post(url + '/submit', headers=h, json=CONSENT).json()
+        assert stopped['status'] == 'submitted' and stopped['next_action'] == 'retry_check'
+        assert 'ФНС' in stopped['steps'][-1]['text']
+        done = c.post(url + '/retry', headers=h).json()
+        assert done['status'] == 'approved'
+        fns = [(r.attempt, r.status) for r in rows(c, SourceResponse, done['id']) if r.source == 'fns']
+        assert fns == [(1, 'unavailable'), (2, 'unavailable'), (3, 'ok')]
+        assert [(r.attempt, r.status) for r in rows(c, SourceResponse, done['id']) if r.source == 'egrul'] == [(1, 'ok')]
+
+
 def test_outage_stops_the_run_and_retry_asks_only_the_failed_source(settings):
     integrations, calls, failures = spy_integrations(settings, {'bki': 2})
     with TestClient(create_app(settings, integrations=integrations)) as c:
@@ -95,7 +109,7 @@ def test_outage_stops_the_run_and_retry_asks_only_the_failed_source(settings):
         names = [name for name, *_ in calls]
         assert names.count('bki') == 3 and names.count('egrul') == 1 and names.count('crm') == 1  # досье взято один раз, при создании заявки
         bki = [(r.attempt, r.status) for r in rows(c, SourceResponse) if r.source == 'bki']
-        assert bki == [(1, 'unavailable'), (2, 'unavailable'), (1, 'ok')]
+        assert bki == [(1, 'unavailable'), (2, 'unavailable'), (3, 'ok')]  # счёт попыток сквозной по заявке
         assert failures['bki'] == 0
 
 

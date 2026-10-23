@@ -63,6 +63,9 @@ def run_persona(client, password, key, submit_body={"consent_bki": True}):  # no
     url = "/applications/" + created.json()["id"]
     submitted = client.post(url + "/submit", headers=headers, json=submit_body)
     assert submitted.status_code == 200, submitted.text
+    if submitted.json()["next_action"] == "retry_check":  # сценарий сбоя источника: клиент повторяет проверку
+        submitted = client.post(url + "/retry", headers=headers)
+        assert submitted.status_code == 200, submitted.text
     outcome = {"status": submitted.json()["status"], "evaluations": evaluations(client, created.json()["id"])}
     if outcome["status"] == "info_requested":
         answer = info_answer(submitted.json()["info_request"], outcome["evaluations"][0]["features"])

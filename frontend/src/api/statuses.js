@@ -1,9 +1,13 @@
-// Статусы заявки по контракту API v0.4 (docs/api-contract.md, docs/bank-api.md).
-// После submit заявка сразу получает один из исходов: approved, counter_offer, info_requested,
-// rejected или manual_review. submitted и scored остаются этапами в events.
+// Статусы заявки (docs/api-contract.md, docs/application-states.md).
+// После submit заявка идёт по этапам submitted, checking, enrichment, scoring (статус показывает
+// текущий этап) и приходит к одному из исходов: approved, counter_offer, info_requested, rejected
+// или manual_review. Если проверка остановилась, статус остаётся submitted, а next_action = retry_check.
 export const STATUSES = {
   draft: { label: 'Черновик', final: false, waitsForClient: true },
   submitted: { label: 'Заявка отправлена', final: false, waitsForClient: false },
+  checking: { label: 'Проверяем заявку', final: false, waitsForClient: false },
+  enrichment: { label: 'Запрашиваем данные о компании', final: false, waitsForClient: false },
+  scoring: { label: 'Оцениваем риск', final: false, waitsForClient: false },
   scored: { label: 'Оценка риска готова', final: false, waitsForClient: false },
   manual_review: { label: 'Заявку смотрит кредитный специалист', final: false, waitsForClient: false },
   approved: { label: 'Одобрено', final: false, waitsForClient: true },
@@ -19,6 +23,9 @@ export const STATUSES = {
 export const STAGES = {
   draft: 'Черновик создан',
   submitted: 'Заявка отправлена',
+  checking: 'Проверка заявки',
+  enrichment: 'Запрос данных: ЕГРЮЛ, ФНС, суды, БКИ, обороты по счёту',
+  scoring: 'Оценка риска',
   scored: 'Оценка риска готова',
   manual_review: 'Заявка передана кредитному специалисту',
   approved: 'Кредит одобрен',
@@ -48,9 +55,11 @@ export function isFinal(status) {
   return STATUSES[status]?.final ?? false;
 }
 
-// Пока заявка не финальная и не ждёт действия клиента, её нужно опрашивать.
-// На практике это manual_review: решение принимает сотрудник в другой вкладке.
-export function shouldPoll(status) {
-  const s = STATUSES[status];
+// Пока заявка не финальная и не ждёт действия клиента, её нужно опрашивать: идёт конвейер или
+// решение принимает сотрудник в другой вкладке. После сбоя проверки (retry_check) опрашивать
+// нечего: заявка ждёт нажатия «Повторить проверку».
+export function shouldPoll(app) {
+  if (app.next_action === 'retry_check') return false;
+  const s = STATUSES[app.status];
   return s ? !s.final && !s.waitsForClient : false;
 }

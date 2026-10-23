@@ -165,7 +165,8 @@ const DEMO_ACCOUNTS = [
   { username: 'demo04@alfa-demo.test', title: 'ООО «Гермес Трейд»', outcome: 'rejected' },
   { username: 'demo05@alfa-demo.test', title: 'ООО «Старт Ап»', outcome: 'rejected' },
   { username: 'demo06@alfa-demo.test', title: 'ИП Иванова М. С.', outcome: 'manual_review' },
-  { username: 'demo07@alfa-demo.test', title: 'ООО «Эталон Продукт»', outcome: 'approved' },
+  // На настоящем бэке у demo07 ФНС не отвечает при первой заявке: показывает остановку проверки и кнопку «Повторить».
+  { username: 'demo07@alfa-demo.test', title: 'ООО «Эталон Продукт»', outcome: USE_MOCKS ? 'approved' : 'retry' },
   { username: 'demo08@alfa-demo.test', title: 'ООО «Техно Маш»', outcome: 'approved' },
   { username: 'demo09@alfa-demo.test', title: 'ИП Сидоров Н. А.', outcome: 'manual_review' },
   { username: 'demo10@alfa-demo.test', title: 'ООО «Берег»', outcome: 'rejected' },
@@ -208,6 +209,7 @@ const OUTCOME_LABELS = {
   info_requested: 'Дозапрос',
   rejected: 'Отказ',
   manual_review: 'Ручной разбор',
+  retry: 'Сбой ФНС, повтор',
   bank: 'Сотрудник банка',
 };
 
@@ -217,6 +219,7 @@ const OUTCOME_STYLES = {
   info_requested: 'bg-sky-100 text-sky-800 dark:bg-sky-500/15 dark:text-sky-300',
   rejected: 'bg-alfa-red/10 text-alfa-red-dark',
   manual_review: 'bg-violet-100 text-violet-800 dark:bg-violet-500/15 dark:text-violet-300',
+  retry: 'bg-alfa-gray-100 text-ink',
   bank: 'bg-alfa-black text-white',
 };
 

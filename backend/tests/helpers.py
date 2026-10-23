@@ -26,10 +26,13 @@ def create(client, headers, body=PAYLOAD):
     return f"/applications/{response.json()['id']}"
 
 
-def submit(client, headers, body=PAYLOAD):
+def submit(client, headers, body=PAYLOAD, retry=True):
     url = create(client, headers, body)
     response = client.post(url + "/submit", headers=headers, json=CONSENT)
     assert response.status_code == 200, response.text
+    if retry and response.json()["next_action"] == "retry_check":  # демо-сценарий сбоя источника
+        response = client.post(url + "/retry", headers=headers)
+        assert response.status_code == 200, response.text
     return url, response.json()
 
 
@@ -49,7 +52,7 @@ def snapshot_for(settings, key, integrations=None):
     for name in SOURCES:
         if name != "crm":
             context = {"consent_id": "test-consent"} if name == "bki" else {}
-            responses[name] = integrations.get(name).fetch(inn, attempt=2, **context)
+            responses[name] = integrations.get(name).fetch(inn, attempt=3, **context)
     return Snapshot(responses=responses)
 
 

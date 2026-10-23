@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from threading import Lock
 from types import SimpleNamespace
 from uuid import uuid4
-from sqlalchemy import select
+from sqlalchemy import func, select
 from ..integrations import MODELS, SOURCES, SourceError
 from ..models import (Application, ApplicationInfo, Consent, Evaluation, Event, PipelineStep, ScoringResult,
                       SourceResponse, now)
@@ -191,7 +191,10 @@ class Pipeline:
         item, session = run.item, run.session
         snapshot = load_snapshot(session, item.id)
         pending = snapshot.missing()
-        results = self._fetch(item, run.consent_id, pending)
+        # Номер попытки сквозной по заявке: после сбоя повторный запуск продолжает счёт, а не начинает заново.
+        made = dict(session.execute(select(SourceResponse.source, func.max(SourceResponse.attempt))
+                                    .where(SourceResponse.application_id == item.id).group_by(SourceResponse.source)).all())
+        results = self._fetch(item, run.consent_id, pending, made)
         for name, attempts in results.items():
             for a in attempts:
                 session.add(SourceResponse(application_id=item.id, source=name, attempt=a.number, status=a.status,
@@ -214,19 +217,20 @@ class Pipeline:
                 "Получили данные: " + ", ".join(SOURCES[n]["label"] for n in pending))
         return text, {"sources": report}
 
-    def _fetch(self, item, consent_id, names):
+    def _fetch(self, item, consent_id, names, made):
         """Параллельно запрашивает недостающие источники. Сеть и сон только в потоках, БД не трогаем."""
         if not names:
             return {}
         calls = {name: (item.owner_id if name == "crm" else item.inn,
                         {"consent_id": consent_id} if name == "bki" else {}) for name in names}
         with ThreadPoolExecutor(max_workers=len(calls)) as pool:
-            futures = {name: pool.submit(self._fetch_one, name, key, context) for name, (key, context) in calls.items()}
+            futures = {name: pool.submit(self._fetch_one, name, key, context, made.get(name, 0))
+                       for name, (key, context) in calls.items()}
             return {name: future.result() for name, future in futures.items()}
 
-    def _fetch_one(self, name, key, context):
+    def _fetch_one(self, name, key, context, made=0):
         attempts = []
-        for number in range(1, max(1, self.settings.pipeline_attempts) + 1):
+        for number in range(made + 1, made + max(1, self.settings.pipeline_attempts) + 1):
             started, t0 = now(), time.perf_counter()
             request = {"key": key, **context}
             retry = False
@@ -243,7 +247,7 @@ class Pipeline:
             if status == "ok" or not retry:
                 break
             if self.settings.pipeline_backoff_ms:
-                time.sleep(self.settings.pipeline_backoff_ms / 1000 * number)
+                time.sleep(self.settings.pipeline_backoff_ms / 1000 * (number - made))
         return attempts
 
     def _scoring(self, run):

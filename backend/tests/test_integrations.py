@@ -15,11 +15,11 @@ def integrations():
 
 
 def fetch_all(integrations, login, inn):
-    # attempt=2: у одного персонажа в сценариях запрос в БКИ с первого раза не проходит
-    return {"crm": integrations.crm.fetch(login), "egrul": integrations.egrul.fetch(inn, attempt=2),
-            "fns": integrations.fns.fetch(inn, attempt=2), "courts": integrations.courts.fetch(inn, attempt=2),
-            "abs_turnover": integrations.abs_turnover.fetch(inn, attempt=2),
-            "bki": integrations.bki.fetch(inn, attempt=2, consent_id="consent-1")}
+    # attempt=3: у двух персонажей в сценариях источники отвечают не с первых попыток
+    return {"crm": integrations.crm.fetch(login), "egrul": integrations.egrul.fetch(inn, attempt=3),
+            "fns": integrations.fns.fetch(inn, attempt=3), "courts": integrations.courts.fetch(inn, attempt=3),
+            "abs_turnover": integrations.abs_turnover.fetch(inn, attempt=3),
+            "bki": integrations.bki.fetch(inn, attempt=3, consent_id="consent-1")}
 
 
 def test_every_source_has_a_contract():
