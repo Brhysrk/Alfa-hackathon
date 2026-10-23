@@ -1,0 +1,2660 @@
+{
+ "borderline": {
+  "evaluations": [
+   {
+    "decision": {
+     "next_steps": "Заявка ожидает проверки сотрудником",
+     "outcome": "manual_review",
+     "policy_status": "demo_draft",
+     "policy_version": "demo-0.3.0",
+     "reasons": [
+      "Оценка риска или недостаточная кредитная история требуют проверки сотрудником"
+     ]
+    },
+    "features": {
+     "account_margin": 0.0006249044213435528,
+     "account_suspended": false,
+     "app_date": "2026-10-19",
+     "arbitration_cases": 0.0,
+     "bankruptcy_case": false,
+     "bki_monthly_payment": 150000.0,
+     "business_age_years": 2.4996577686516086,
+     "current_overdue": false,
+     "declared_revenue_gap": 0.04879016484970405,
+     "director_disqualified": false,
+     "dpd30_count": 1.0,
+     "dpd90_count": 0,
+     "equity_ratio": 0.2,
+     "has_bank_statement": true,
+     "has_financial_statements": true,
+     "in_liquidation": false,
+     "inquiries_30d": 0.0,
+     "legal_form": "ООО",
+     "log_revenue_12m": 17.196505232989182,
+     "mass_address": false,
+     "monthly_revenue": 2450000.0016666665,
+     "new_payment": "263885.06",
+     "pti": 0.16893267743610024,
+     "requested_rate": 0.225,
+     "tax_debt_amount": 0.0,
+     "thin_file": false,
+     "turnover_cv": 0.3165208423411616
+    },
+    "result": {
+     "grade": "E",
+     "grade_name": "повышенный",
+     "model_version": "scorecard-v1-20261019",
+     "pd": 0.08687,
+     "points": {
+      "account_margin": {
+       "avg_points": 34.23,
+       "bin": "(-3%; 2%]",
+       "max_points": 60,
+       "points": 24
+      },
+      "arbitration_cases": {
+       "avg_points": 14.58,
+       "bin": "нет",
+       "max_points": 16,
+       "points": 16
+      },
+      "business_age_years": {
+       "avg_points": 19.35,
+       "bin": "(1.3; 5.6]",
+       "max_points": 44,
+       "points": 11
+      },
+      "dpd30_count": {
+       "avg_points": 21.0,
+       "bin": "да",
+       "max_points": 24,
+       "points": 0
+      },
+      "equity_ratio": {
+       "avg_points": 21.31,
+       "bin": "(1%; 22%]",
+       "max_points": 47,
+       "points": 20
+      },
+      "inquiries_30d": {
+       "avg_points": 5.01,
+       "bin": "нет",
+       "max_points": 7,
+       "points": 7
+      },
+      "log_revenue_12m": {
+       "avg_points": 14.87,
+       "bin": "(8.9 млн ₽; 66 млн ₽]",
+       "max_points": 27,
+       "points": 20
+      },
+      "pti": {
+       "avg_points": 12.78,
+       "bin": "(0.094; 0.22]",
+       "max_points": 24,
+       "points": 14
+      },
+      "tax_debt_amount": {
+       "avg_points": 15.1,
+       "bin": "нет",
+       "max_points": 20,
+       "points": 20
+      },
+      "turnover_cv": {
+       "avg_points": 12.18,
+       "bin": "(0.3; 0.41]",
+       "max_points": 26,
+       "points": 10
+      }
+     },
+     "reasons": [
+      {
+       "detail": "Просрочки 30+ дней (число случаев): да",
+       "feature": "dpd30_count",
+       "points_below_avg": 21.0,
+       "text": "Были просрочки по кредитам"
+      },
+      {
+       "detail": "Чистый приток по счёту, доля оборота: (-3%; 2%]",
+       "feature": "account_margin",
+       "points_below_avg": 10.2,
+       "text": "Низкий чистый приток денег по счёту"
+      },
+      {
+       "detail": "Возраст бизнеса, лет: (1.3; 5.6]",
+       "feature": "business_age_years",
+       "points_below_avg": 8.4,
+       "text": "Небольшой срок работы бизнеса"
+      }
+     ],
+     "score": 555
+    }
+   }
+  ],
+  "status": "manual_review"
+ },
+ "delinquent": {
+  "evaluations": [
+   {
+    "decision": {
+     "next_steps": "Вы можете посмотреть причины решения и условия других продуктов",
+     "outcome": "rejected",
+     "policy_status": "demo_draft",
+     "policy_version": "demo-0.3.0",
+     "reasons": [
+      "В кредитной истории есть текущая просрочка или просрочка 90 дней и более"
+     ]
+    },
+    "features": {
+     "account_margin": -0.013635749523809526,
+     "account_suspended": false,
+     "app_date": "2026-10-19",
+     "arbitration_cases": 0.0,
+     "bankruptcy_case": false,
+     "bki_monthly_payment": 620000.0,
+     "business_age_years": 4.999315537303217,
+     "current_overdue": true,
+     "declared_revenue_gap": 0.048790164169432056,
+     "director_disqualified": false,
+     "dpd30_count": 4.0,
+     "dpd90_count": 2,
+     "equity_ratio": 0.05,
+     "has_bank_statement": true,
+     "has_financial_statements": true,
+     "in_liquidation": false,
+     "inquiries_30d": 3.0,
+     "legal_form": "ООО",
+     "log_revenue_12m": 17.958645284355807,
+     "mass_address": false,
+     "monthly_revenue": 5250000.000000001,
+     "new_payment": "289517.97",
+     "pti": 0.17324151809523808,
+     "requested_rate": 0.28,
+     "tax_debt_amount": 650000.0,
+     "thin_file": false,
+     "turnover_cv": 0.9300348137705537
+    },
+    "result": {
+     "grade": "G",
+     "grade_name": "очень высокий",
+     "model_version": "scorecard-v1-20261019",
+     "pd": 0.25538,
+     "points": {
+      "account_margin": {
+       "avg_points": 34.23,
+       "bin": "(-3%; 2%]",
+       "max_points": 60,
+       "points": 24
+      },
+      "arbitration_cases": {
+       "avg_points": 14.58,
+       "bin": "нет",
+       "max_points": 16,
+       "points": 16
+      },
+      "business_age_years": {
+       "avg_points": 19.35,
+       "bin": "(1.3; 5.6]",
+       "max_points": 44,
+       "points": 11
+      },
+      "dpd30_count": {
+       "avg_points": 21.0,
+       "bin": "да",
+       "max_points": 24,
+       "points": 0
+      },
+      "equity_ratio": {
+       "avg_points": 21.31,
+       "bin": "(1%; 22%]",
+       "max_points": 47,
+       "points": 20
+      },
+      "inquiries_30d": {
+       "avg_points": 5.01,
+       "bin": "да",
+       "max_points": 7,
+       "points": 0
+      },
+      "log_revenue_12m": {
+       "avg_points": 14.87,
+       "bin": "(8.9 млн ₽; 66 млн ₽]",
+       "max_points": 27,
+       "points": 20
+      },
+      "pti": {
+       "avg_points": 12.78,
+       "bin": "(0.094; 0.22]",
+       "max_points": 24,
+       "points": 14
+      },
+      "tax_debt_amount": {
+       "avg_points": 15.1,
+       "bin": "да",
+       "max_points": 20,
+       "points": 0
+      },
+      "turnover_cv": {
+       "avg_points": 12.18,
+       "bin": "> 0.48",
+       "max_points": 26,
+       "points": 0
+      }
+     },
+     "reasons": [
+      {
+       "detail": "Просрочки 30+ дней (число случаев): да",
+       "feature": "dpd30_count",
+       "points_below_avg": 21.0,
+       "text": "Были просрочки по кредитам"
+      },
+      {
+       "detail": "Налоговая недоимка: да",
+       "feature": "tax_debt_amount",
+       "points_below_avg": 15.1,
+       "text": "Есть налоговая задолженность"
+      },
+      {
+       "detail": "Нестабильность оборотов (коэф. вариации): > 0.48",
+       "feature": "turnover_cv",
+       "points_below_avg": 12.2,
+       "text": "Нестабильные поступления на счёт"
+      }
+     ],
+     "score": 518
+    }
+   }
+  ],
+  "status": "rejected"
+ },
+ "greedy": {
+  "evaluations": [
+   {
+    "decision": {
+     "approved_amount": "3996368.74",
+     "monthly_payment": "374999.99",
+     "next_steps": "Проверьте новую сумму и примите предложение либо откажитесь",
+     "offer_features": {
+      "account_margin": 0.04068951825396827,
+      "account_suspended": false,
+      "app_date": "2026-10-19",
+      "arbitration_cases": 0.0,
+      "bankruptcy_case": false,
+      "bki_monthly_payment": 45000.0,
+      "business_age_years": 3.1978097193702943,
+      "current_overdue": false,
+      "declared_revenue_gap": 0.048790164169432056,
+      "director_disqualified": false,
+      "dpd30_count": 0.0,
+      "dpd90_count": 0,
+      "equity_ratio": null,
+      "has_bank_statement": true,
+      "has_financial_statements": false,
+      "in_liquidation": false,
+      "inquiries_30d": 0.0,
+      "legal_form": "ИП",
+      "log_revenue_12m": 16.349207371921707,
+      "mass_address": false,
+      "monthly_revenue": 1049999.9999999998,
+      "new_payment": "374999.99",
+      "pti": 0.39999999047619045,
+      "requested_rate": 0.225,
+      "tax_debt_amount": 0.0,
+      "thin_file": false,
+      "turnover_cv": 0.183793279467202
+     },
+     "offer_scoring": {
+      "grade": "C",
+      "grade_name": "умеренно низкий",
+      "model_version": "scorecard-v1-20261019",
+      "pd": 0.01216,
+      "points": {
+       "account_margin": {
+        "avg_points": 34.23,
+        "bin": "(4%; 9%]",
+        "max_points": 60,
+        "points": 49
+       },
+       "arbitration_cases": {
+        "avg_points": 14.58,
+        "bin": "нет",
+        "max_points": 16,
+        "points": 16
+       },
+       "business_age_years": {
+        "avg_points": 19.35,
+        "bin": "(1.3; 5.6]",
+        "max_points": 44,
+        "points": 11
+       },
+       "dpd30_count": {
+        "avg_points": 21.0,
+        "bin": "нет",
+        "max_points": 24,
+        "points": 24
+       },
+       "equity_ratio": {
+        "avg_points": 21.31,
+        "bin": "нет данных",
+        "max_points": 47,
+        "points": 19
+       },
+       "inquiries_30d": {
+        "avg_points": 5.01,
+        "bin": "нет",
+        "max_points": 7,
+        "points": 7
+       },
+       "log_revenue_12m": {
+        "avg_points": 14.87,
+        "bin": "(8.9 млн ₽; 66 млн ₽]",
+        "max_points": 27,
+        "points": 20
+       },
+       "pti": {
+        "avg_points": 12.78,
+        "bin": "(0.22; 0.62]",
+        "max_points": 24,
+        "points": 9
+       },
+       "tax_debt_amount": {
+        "avg_points": 15.1,
+        "bin": "нет",
+        "max_points": 20,
+        "points": 20
+       },
+       "turnover_cv": {
+        "avg_points": 12.18,
+        "bin": "≤ 0.2",
+        "max_points": 26,
+        "points": 26
+       }
+      },
+      "reasons": [
+       {
+        "detail": "Возраст бизнеса, лет: (1.3; 5.6]",
+        "feature": "business_age_years",
+        "points_below_avg": 8.4,
+        "text": "Небольшой срок работы бизнеса"
+       },
+       {
+        "detail": "Платежи по кредитам (с новым) / месячный оборот: (0.22; 0.62]",
+        "feature": "pti",
+        "points_below_avg": 3.8,
+        "text": "Высокая нагрузка платежами относительно оборота"
+       }
+      ],
+      "score": 614
+     },
+     "outcome": "counter_offer",
+     "policy_status": "demo_draft",
+     "policy_version": "demo-0.3.0",
+     "product_id": "OBOR",
+     "rate": 22.5,
+     "reasons": [
+      "Запрошенный платёж превышает допустимую нагрузку; предлагаем меньшую сумму"
+     ],
+     "term_months": 12
+    },
+    "features": {
+     "account_margin": 0.04068951825396827,
+     "account_suspended": false,
+     "app_date": "2026-10-19",
+     "arbitration_cases": 0.0,
+     "bankruptcy_case": false,
+     "bki_monthly_payment": 45000.0,
+     "business_age_years": 3.1978097193702943,
+     "current_overdue": false,
+     "declared_revenue_gap": 0.048790164169432056,
+     "director_disqualified": false,
+     "dpd30_count": 0.0,
+     "dpd90_count": 0,
+     "equity_ratio": null,
+     "has_bank_statement": true,
+     "has_financial_statements": false,
+     "in_liquidation": false,
+     "inquiries_30d": 0.0,
+     "legal_form": "ИП",
+     "log_revenue_12m": 16.349207371921707,
+     "mass_address": false,
+     "monthly_revenue": 1049999.9999999998,
+     "new_payment": "1407527.75",
+     "pti": 1.383359761904762,
+     "requested_rate": 0.225,
+     "tax_debt_amount": 0.0,
+     "thin_file": false,
+     "turnover_cv": 0.183793279467202
+    },
+    "result": {
+     "grade": "C",
+     "grade_name": "умеренно низкий",
+     "model_version": "scorecard-v1-20261019",
+     "pd": 0.01654,
+     "points": {
+      "account_margin": {
+       "avg_points": 34.23,
+       "bin": "(4%; 9%]",
+       "max_points": 60,
+       "points": 49
+      },
+      "arbitration_cases": {
+       "avg_points": 14.58,
+       "bin": "нет",
+       "max_points": 16,
+       "points": 16
+      },
+      "business_age_years": {
+       "avg_points": 19.35,
+       "bin": "(1.3; 5.6]",
+       "max_points": 44,
+       "points": 11
+      },
+      "dpd30_count": {
+       "avg_points": 21.0,
+       "bin": "нет",
+       "max_points": 24,
+       "points": 24
+      },
+      "equity_ratio": {
+       "avg_points": 21.31,
+       "bin": "нет данных",
+       "max_points": 47,
+       "points": 19
+      },
+      "inquiries_30d": {
+       "avg_points": 5.01,
+       "bin": "нет",
+       "max_points": 7,
+       "points": 7
+      },
+      "log_revenue_12m": {
+       "avg_points": 14.87,
+       "bin": "(8.9 млн ₽; 66 млн ₽]",
+       "max_points": 27,
+       "points": 20
+      },
+      "pti": {
+       "avg_points": 12.78,
+       "bin": "> 1.3",
+       "max_points": 24,
+       "points": 0
+      },
+      "tax_debt_amount": {
+       "avg_points": 15.1,
+       "bin": "нет",
+       "max_points": 20,
+       "points": 20
+      },
+      "turnover_cv": {
+       "avg_points": 12.18,
+       "bin": "≤ 0.2",
+       "max_points": 26,
+       "points": 26
+      }
+     },
+     "reasons": [
+      {
+       "detail": "Платежи по кредитам (с новым) / месячный оборот: > 1.3",
+       "feature": "pti",
+       "points_below_avg": 12.8,
+       "text": "Высокая нагрузка платежами относительно оборота"
+      },
+      {
+       "detail": "Возраст бизнеса, лет: (1.3; 5.6]",
+       "feature": "business_age_years",
+       "points_below_avg": 8.4,
+       "text": "Небольшой срок работы бизнеса"
+      }
+     ],
+     "score": 605
+    }
+   }
+  ],
+  "status": "counter_offer"
+ },
+ "ideal": {
+  "evaluations": [
+   {
+    "decision": {
+     "approved_amount": "10000000.00",
+     "monthly_payment": "521254.00",
+     "next_steps": "Примите условия, чтобы перейти к подписанию",
+     "offer_features": {
+      "account_margin": 0.06596103026106026,
+      "account_suspended": false,
+      "app_date": "2026-10-19",
+      "arbitration_cases": 0.0,
+      "bankruptcy_case": false,
+      "bki_monthly_payment": 420000.0,
+      "business_age_years": 8.498288843258042,
+      "current_overdue": false,
+      "declared_revenue_gap": 0.04879016422234205,
+      "director_disqualified": false,
+      "dpd30_count": 0.0,
+      "dpd90_count": 0,
+      "equity_ratio": 0.55,
+      "has_bank_statement": true,
+      "has_financial_statements": true,
+      "in_liquidation": false,
+      "inquiries_30d": 0.0,
+      "legal_form": "ООО",
+      "log_revenue_12m": 19.057257573076825,
+      "mass_address": false,
+      "monthly_revenue": 15750000.000833334,
+      "new_payment": "521254.00",
+      "pti": 0.059762158726996716,
+      "requested_rate": 0.225,
+      "tax_debt_amount": 0.0,
+      "thin_file": false,
+      "turnover_cv": 0.1663705137798191
+     },
+     "offer_scoring": {
+      "grade": "A",
+      "grade_name": "минимальный риск",
+      "model_version": "scorecard-v1-20261019",
+      "pd": 0.00377,
+      "points": {
+       "account_margin": {
+        "avg_points": 34.23,
+        "bin": "(4%; 9%]",
+        "max_points": 60,
+        "points": 49
+       },
+       "arbitration_cases": {
+        "avg_points": 14.58,
+        "bin": "нет",
+        "max_points": 16,
+        "points": 16
+       },
+       "business_age_years": {
+        "avg_points": 19.35,
+        "bin": "(5.6; 11]",
+        "max_points": 44,
+        "points": 19
+       },
+       "dpd30_count": {
+        "avg_points": 21.0,
+        "bin": "нет",
+        "max_points": 24,
+        "points": 24
+       },
+       "equity_ratio": {
+        "avg_points": 21.31,
+        "bin": "(22%; 56%]",
+        "max_points": 47,
+        "points": 27
+       },
+       "inquiries_30d": {
+        "avg_points": 5.01,
+        "bin": "нет",
+        "max_points": 7,
+        "points": 7
+       },
+       "log_revenue_12m": {
+        "avg_points": 14.87,
+        "bin": "> 66 млн ₽",
+        "max_points": 27,
+        "points": 27
+       },
+       "pti": {
+        "avg_points": 12.78,
+        "bin": "(0.05; 0.094]",
+        "max_points": 24,
+        "points": 20
+       },
+       "tax_debt_amount": {
+        "avg_points": 15.1,
+        "bin": "нет",
+        "max_points": 20,
+        "points": 20
+       },
+       "turnover_cv": {
+        "avg_points": 12.18,
+        "bin": "≤ 0.2",
+        "max_points": 26,
+        "points": 26
+       }
+      },
+      "reasons": [],
+      "score": 648
+     },
+     "outcome": "approved",
+     "policy_status": "demo_draft",
+     "policy_version": "demo-0.3.0",
+     "product_id": "OBOR",
+     "rate": 22.5,
+     "reasons": [
+      "Запрошенные условия соответствуют правилам демо"
+     ],
+     "term_months": 24
+    },
+    "features": {
+     "account_margin": 0.06596103026106026,
+     "account_suspended": false,
+     "app_date": "2026-10-19",
+     "arbitration_cases": 0.0,
+     "bankruptcy_case": false,
+     "bki_monthly_payment": 420000.0,
+     "business_age_years": 8.498288843258042,
+     "current_overdue": false,
+     "declared_revenue_gap": 0.04879016422234205,
+     "director_disqualified": false,
+     "dpd30_count": 0.0,
+     "dpd90_count": 0,
+     "equity_ratio": 0.55,
+     "has_bank_statement": true,
+     "has_financial_statements": true,
+     "in_liquidation": false,
+     "inquiries_30d": 0.0,
+     "legal_form": "ООО",
+     "log_revenue_12m": 19.057257573076825,
+     "mass_address": false,
+     "monthly_revenue": 15750000.000833334,
+     "new_payment": "521254.00",
+     "pti": 0.059762158726996716,
+     "requested_rate": 0.225,
+     "tax_debt_amount": 0.0,
+     "thin_file": false,
+     "turnover_cv": 0.1663705137798191
+    },
+    "result": {
+     "grade": "A",
+     "grade_name": "минимальный риск",
+     "model_version": "scorecard-v1-20261019",
+     "pd": 0.00377,
+     "points": {
+      "account_margin": {
+       "avg_points": 34.23,
+       "bin": "(4%; 9%]",
+       "max_points": 60,
+       "points": 49
+      },
+      "arbitration_cases": {
+       "avg_points": 14.58,
+       "bin": "нет",
+       "max_points": 16,
+       "points": 16
+      },
+      "business_age_years": {
+       "avg_points": 19.35,
+       "bin": "(5.6; 11]",
+       "max_points": 44,
+       "points": 19
+      },
+      "dpd30_count": {
+       "avg_points": 21.0,
+       "bin": "нет",
+       "max_points": 24,
+       "points": 24
+      },
+      "equity_ratio": {
+       "avg_points": 21.31,
+       "bin": "(22%; 56%]",
+       "max_points": 47,
+       "points": 27
+      },
+      "inquiries_30d": {
+       "avg_points": 5.01,
+       "bin": "нет",
+       "max_points": 7,
+       "points": 7
+      },
+      "log_revenue_12m": {
+       "avg_points": 14.87,
+       "bin": "> 66 млн ₽",
+       "max_points": 27,
+       "points": 27
+      },
+      "pti": {
+       "avg_points": 12.78,
+       "bin": "(0.05; 0.094]",
+       "max_points": 24,
+       "points": 20
+      },
+      "tax_debt_amount": {
+       "avg_points": 15.1,
+       "bin": "нет",
+       "max_points": 20,
+       "points": 20
+      },
+      "turnover_cv": {
+       "avg_points": 12.18,
+       "bin": "≤ 0.2",
+       "max_points": 26,
+       "points": 26
+      }
+     },
+     "reasons": [],
+     "score": 648
+    }
+   }
+  ],
+  "status": "approved"
+ },
+ "inconsistent": {
+  "after_info": {
+   "answer": {
+    "declared_revenue": "3150000.01"
+   },
+   "evaluations": [
+    {
+     "decision": {
+      "info_request": {
+       "fields": [
+        {
+         "key": "declared_revenue",
+         "label": "Уточнённая годовая выручка, ₽",
+         "required": true,
+         "type": "number"
+        }
+       ],
+       "message": "Дополните сведения о компании"
+      },
+      "next_steps": "Дополните данные и отправьте их на повторную оценку",
+      "outcome": "info_requested",
+      "policy_status": "demo_draft",
+      "policy_version": "demo-0.3.0",
+      "reasons": [
+       "Нужны дополнительные данные для рассмотрения заявки"
+      ]
+     },
+     "features": {
+      "account_margin": 0.07514613309477414,
+      "account_suspended": false,
+      "app_date": "2026-10-19",
+      "arbitration_cases": 0.0,
+      "bankruptcy_case": false,
+      "bki_monthly_payment": 0.0,
+      "business_age_years": 1.998631074606434,
+      "current_overdue": false,
+      "declared_revenue_gap": 2.2537949256500105,
+      "director_disqualified": false,
+      "dpd30_count": 0.0,
+      "dpd90_count": 0,
+      "equity_ratio": null,
+      "has_bank_statement": true,
+      "has_financial_statements": false,
+      "in_liquidation": false,
+      "inquiries_30d": 0.0,
+      "legal_form": "ИП",
+      "log_revenue_12m": 14.962913013976419,
+      "mass_address": false,
+      "monthly_revenue": 262500.0008333334,
+      "new_payment": "281505.55",
+      "pti": 1.0724020918336443,
+      "requested_rate": 0.225,
+      "tax_debt_amount": 0.0,
+      "thin_file": false,
+      "turnover_cv": 0.1621403603277079
+     },
+     "result": {
+      "grade": "C",
+      "grade_name": "умеренно низкий",
+      "model_version": "scorecard-v1-20261019",
+      "pd": 0.01961,
+      "points": {
+       "account_margin": {
+        "avg_points": 34.23,
+        "bin": "(4%; 9%]",
+        "max_points": 60,
+        "points": 49
+       },
+       "arbitration_cases": {
+        "avg_points": 14.58,
+        "bin": "нет",
+        "max_points": 16,
+        "points": 16
+       },
+       "business_age_years": {
+        "avg_points": 19.35,
+        "bin": "(1.3; 5.6]",
+        "max_points": 44,
+        "points": 11
+       },
+       "dpd30_count": {
+        "avg_points": 21.0,
+        "bin": "нет",
+        "max_points": 24,
+        "points": 24
+       },
+       "equity_ratio": {
+        "avg_points": 21.31,
+        "bin": "нет данных",
+        "max_points": 47,
+        "points": 19
+       },
+       "inquiries_30d": {
+        "avg_points": 5.01,
+        "bin": "нет",
+        "max_points": 7,
+        "points": 7
+       },
+       "log_revenue_12m": {
+        "avg_points": 14.87,
+        "bin": "(1.2 млн ₽; 3.3 млн ₽]",
+        "max_points": 27,
+        "points": 10
+       },
+       "pti": {
+        "avg_points": 12.78,
+        "bin": "(0.62; 1.3]",
+        "max_points": 24,
+        "points": 5
+       },
+       "tax_debt_amount": {
+        "avg_points": 15.1,
+        "bin": "нет",
+        "max_points": 20,
+        "points": 20
+       },
+       "turnover_cv": {
+        "avg_points": 12.18,
+        "bin": "≤ 0.2",
+        "max_points": 26,
+        "points": 26
+       }
+      },
+      "reasons": [
+       {
+        "detail": "Возраст бизнеса, лет: (1.3; 5.6]",
+        "feature": "business_age_years",
+        "points_below_avg": 8.4,
+        "text": "Небольшой срок работы бизнеса"
+       },
+       {
+        "detail": "Платежи по кредитам (с новым) / месячный оборот: (0.62; 1.3]",
+        "feature": "pti",
+        "points_below_avg": 7.8,
+        "text": "Высокая нагрузка платежами относительно оборота"
+       },
+       {
+        "detail": "Оборот по счёту за 12 мес: (1.2 млн ₽; 3.3 млн ₽]",
+        "feature": "log_revenue_12m",
+        "points_below_avg": 4.9,
+        "text": "Небольшой оборот по счёту"
+       }
+      ],
+      "score": 600
+     }
+    },
+    {
+     "decision": {
+      "next_steps": "Вы можете посмотреть причины решения и условия других продуктов",
+      "outcome": "rejected",
+      "policy_status": "demo_draft",
+      "policy_version": "demo-0.3.0",
+      "reasons": [
+       "Оборот по счёту ниже минимума выбранного продукта"
+      ]
+     },
+     "features": {
+      "account_margin": 0.07514613309477414,
+      "account_suspended": false,
+      "app_date": "2026-10-19",
+      "arbitration_cases": 0.0,
+      "bankruptcy_case": false,
+      "bki_monthly_payment": 0.0,
+      "business_age_years": 1.998631074606434,
+      "current_overdue": false,
+      "declared_revenue_gap": 0.0,
+      "director_disqualified": false,
+      "dpd30_count": 0.0,
+      "dpd90_count": 0,
+      "equity_ratio": null,
+      "has_bank_statement": true,
+      "has_financial_statements": false,
+      "in_liquidation": false,
+      "inquiries_30d": 0.0,
+      "legal_form": "ИП",
+      "log_revenue_12m": 14.962913013976419,
+      "mass_address": false,
+      "monthly_revenue": 262500.0008333334,
+      "new_payment": "281505.55",
+      "pti": 1.0724020918336443,
+      "requested_rate": 0.225,
+      "tax_debt_amount": 0.0,
+      "thin_file": false,
+      "turnover_cv": 0.1621403603277079
+     },
+     "result": {
+      "grade": "C",
+      "grade_name": "умеренно низкий",
+      "model_version": "scorecard-v1-20261019",
+      "pd": 0.01961,
+      "points": {
+       "account_margin": {
+        "avg_points": 34.23,
+        "bin": "(4%; 9%]",
+        "max_points": 60,
+        "points": 49
+       },
+       "arbitration_cases": {
+        "avg_points": 14.58,
+        "bin": "нет",
+        "max_points": 16,
+        "points": 16
+       },
+       "business_age_years": {
+        "avg_points": 19.35,
+        "bin": "(1.3; 5.6]",
+        "max_points": 44,
+        "points": 11
+       },
+       "dpd30_count": {
+        "avg_points": 21.0,
+        "bin": "нет",
+        "max_points": 24,
+        "points": 24
+       },
+       "equity_ratio": {
+        "avg_points": 21.31,
+        "bin": "нет данных",
+        "max_points": 47,
+        "points": 19
+       },
+       "inquiries_30d": {
+        "avg_points": 5.01,
+        "bin": "нет",
+        "max_points": 7,
+        "points": 7
+       },
+       "log_revenue_12m": {
+        "avg_points": 14.87,
+        "bin": "(1.2 млн ₽; 3.3 млн ₽]",
+        "max_points": 27,
+        "points": 10
+       },
+       "pti": {
+        "avg_points": 12.78,
+        "bin": "(0.62; 1.3]",
+        "max_points": 24,
+        "points": 5
+       },
+       "tax_debt_amount": {
+        "avg_points": 15.1,
+        "bin": "нет",
+        "max_points": 20,
+        "points": 20
+       },
+       "turnover_cv": {
+        "avg_points": 12.18,
+        "bin": "≤ 0.2",
+        "max_points": 26,
+        "points": 26
+       }
+      },
+      "reasons": [
+       {
+        "detail": "Возраст бизнеса, лет: (1.3; 5.6]",
+        "feature": "business_age_years",
+        "points_below_avg": 8.4,
+        "text": "Небольшой срок работы бизнеса"
+       },
+       {
+        "detail": "Платежи по кредитам (с новым) / месячный оборот: (0.62; 1.3]",
+        "feature": "pti",
+        "points_below_avg": 7.8,
+        "text": "Высокая нагрузка платежами относительно оборота"
+       },
+       {
+        "detail": "Оборот по счёту за 12 мес: (1.2 млн ₽; 3.3 млн ₽]",
+        "feature": "log_revenue_12m",
+        "points_below_avg": 4.9,
+        "text": "Небольшой оборот по счёту"
+       }
+      ],
+      "score": 600
+     }
+    }
+   ],
+   "status": "rejected"
+  },
+  "evaluations": [
+   {
+    "decision": {
+     "info_request": {
+      "fields": [
+       {
+        "key": "declared_revenue",
+        "label": "Уточнённая годовая выручка, ₽",
+        "required": true,
+        "type": "number"
+       }
+      ],
+      "message": "Дополните сведения о компании"
+     },
+     "next_steps": "Дополните данные и отправьте их на повторную оценку",
+     "outcome": "info_requested",
+     "policy_status": "demo_draft",
+     "policy_version": "demo-0.3.0",
+     "reasons": [
+      "Нужны дополнительные данные для рассмотрения заявки"
+     ]
+    },
+    "features": {
+     "account_margin": 0.07514613309477414,
+     "account_suspended": false,
+     "app_date": "2026-10-19",
+     "arbitration_cases": 0.0,
+     "bankruptcy_case": false,
+     "bki_monthly_payment": 0.0,
+     "business_age_years": 1.998631074606434,
+     "current_overdue": false,
+     "declared_revenue_gap": 2.2537949256500105,
+     "director_disqualified": false,
+     "dpd30_count": 0.0,
+     "dpd90_count": 0,
+     "equity_ratio": null,
+     "has_bank_statement": true,
+     "has_financial_statements": false,
+     "in_liquidation": false,
+     "inquiries_30d": 0.0,
+     "legal_form": "ИП",
+     "log_revenue_12m": 14.962913013976419,
+     "mass_address": false,
+     "monthly_revenue": 262500.0008333334,
+     "new_payment": "281505.55",
+     "pti": 1.0724020918336443,
+     "requested_rate": 0.225,
+     "tax_debt_amount": 0.0,
+     "thin_file": false,
+     "turnover_cv": 0.1621403603277079
+    },
+    "result": {
+     "grade": "C",
+     "grade_name": "умеренно низкий",
+     "model_version": "scorecard-v1-20261019",
+     "pd": 0.01961,
+     "points": {
+      "account_margin": {
+       "avg_points": 34.23,
+       "bin": "(4%; 9%]",
+       "max_points": 60,
+       "points": 49
+      },
+      "arbitration_cases": {
+       "avg_points": 14.58,
+       "bin": "нет",
+       "max_points": 16,
+       "points": 16
+      },
+      "business_age_years": {
+       "avg_points": 19.35,
+       "bin": "(1.3; 5.6]",
+       "max_points": 44,
+       "points": 11
+      },
+      "dpd30_count": {
+       "avg_points": 21.0,
+       "bin": "нет",
+       "max_points": 24,
+       "points": 24
+      },
+      "equity_ratio": {
+       "avg_points": 21.31,
+       "bin": "нет данных",
+       "max_points": 47,
+       "points": 19
+      },
+      "inquiries_30d": {
+       "avg_points": 5.01,
+       "bin": "нет",
+       "max_points": 7,
+       "points": 7
+      },
+      "log_revenue_12m": {
+       "avg_points": 14.87,
+       "bin": "(1.2 млн ₽; 3.3 млн ₽]",
+       "max_points": 27,
+       "points": 10
+      },
+      "pti": {
+       "avg_points": 12.78,
+       "bin": "(0.62; 1.3]",
+       "max_points": 24,
+       "points": 5
+      },
+      "tax_debt_amount": {
+       "avg_points": 15.1,
+       "bin": "нет",
+       "max_points": 20,
+       "points": 20
+      },
+      "turnover_cv": {
+       "avg_points": 12.18,
+       "bin": "≤ 0.2",
+       "max_points": 26,
+       "points": 26
+      }
+     },
+     "reasons": [
+      {
+       "detail": "Возраст бизнеса, лет: (1.3; 5.6]",
+       "feature": "business_age_years",
+       "points_below_avg": 8.4,
+       "text": "Небольшой срок работы бизнеса"
+      },
+      {
+       "detail": "Платежи по кредитам (с новым) / месячный оборот: (0.62; 1.3]",
+       "feature": "pti",
+       "points_below_avg": 7.8,
+       "text": "Высокая нагрузка платежами относительно оборота"
+      },
+      {
+       "detail": "Оборот по счёту за 12 мес: (1.2 млн ₽; 3.3 млн ₽]",
+       "feature": "log_revenue_12m",
+       "points_below_avg": 4.9,
+       "text": "Небольшой оборот по счёту"
+      }
+     ],
+     "score": 600
+    }
+   }
+  ],
+  "status": "info_requested"
+ },
+ "investment": {
+  "evaluations": [
+   {
+    "decision": {
+     "approved_amount": "25000000.00",
+     "monthly_payment": "662347.09",
+     "next_steps": "Примите условия, чтобы перейти к подписанию",
+     "offer_features": {
+      "account_margin": 0.06263759979910155,
+      "account_suspended": false,
+      "app_date": "2026-10-19",
+      "arbitration_cases": 0.0,
+      "bankruptcy_case": false,
+      "bki_monthly_payment": 900000.0,
+      "business_age_years": 10.99794661190965,
+      "current_overdue": false,
+      "declared_revenue_gap": 0.048790164209114466,
+      "director_disqualified": false,
+      "dpd30_count": 0.0,
+      "dpd90_count": 0,
+      "equity_ratio": 0.6,
+      "has_bank_statement": true,
+      "has_financial_statements": true,
+      "in_liquidation": false,
+      "inquiries_30d": 0.0,
+      "legal_form": "ООО",
+      "log_revenue_12m": 19.344939645515378,
+      "mass_address": false,
+      "monthly_revenue": 21000000.000833333,
+      "new_payment": "662347.09",
+      "pti": 0.07439748047323819,
+      "requested_rate": 0.2,
+      "tax_debt_amount": 0.0,
+      "thin_file": false,
+      "turnover_cv": 0.15202460886268407
+     },
+     "offer_scoring": {
+      "grade": "A",
+      "grade_name": "минимальный риск",
+      "model_version": "scorecard-v1-20261019",
+      "pd": 0.00296,
+      "points": {
+       "account_margin": {
+        "avg_points": 34.23,
+        "bin": "(4%; 9%]",
+        "max_points": 60,
+        "points": 49
+       },
+       "arbitration_cases": {
+        "avg_points": 14.58,
+        "bin": "нет",
+        "max_points": 16,
+        "points": 16
+       },
+       "business_age_years": {
+        "avg_points": 19.35,
+        "bin": "(5.6; 11]",
+        "max_points": 44,
+        "points": 19
+       },
+       "dpd30_count": {
+        "avg_points": 21.0,
+        "bin": "нет",
+        "max_points": 24,
+        "points": 24
+       },
+       "equity_ratio": {
+        "avg_points": 21.31,
+        "bin": "(56%; 92%]",
+        "max_points": 47,
+        "points": 34
+       },
+       "inquiries_30d": {
+        "avg_points": 5.01,
+        "bin": "нет",
+        "max_points": 7,
+        "points": 7
+       },
+       "log_revenue_12m": {
+        "avg_points": 14.87,
+        "bin": "> 66 млн ₽",
+        "max_points": 27,
+        "points": 27
+       },
+       "pti": {
+        "avg_points": 12.78,
+        "bin": "(0.05; 0.094]",
+        "max_points": 24,
+        "points": 20
+       },
+       "tax_debt_amount": {
+        "avg_points": 15.1,
+        "bin": "нет",
+        "max_points": 20,
+        "points": 20
+       },
+       "turnover_cv": {
+        "avg_points": 12.18,
+        "bin": "≤ 0.2",
+        "max_points": 26,
+        "points": 26
+       }
+      },
+      "reasons": [],
+      "score": 655
+     },
+     "outcome": "approved",
+     "policy_status": "demo_draft",
+     "policy_version": "demo-0.3.0",
+     "product_id": "INV",
+     "rate": 20.0,
+     "reasons": [
+      "Запрошенные условия соответствуют правилам демо"
+     ],
+     "term_months": 60
+    },
+    "features": {
+     "account_margin": 0.06263759979910155,
+     "account_suspended": false,
+     "app_date": "2026-10-19",
+     "arbitration_cases": 0.0,
+     "bankruptcy_case": false,
+     "bki_monthly_payment": 900000.0,
+     "business_age_years": 10.99794661190965,
+     "current_overdue": false,
+     "declared_revenue_gap": 0.048790164209114466,
+     "director_disqualified": false,
+     "dpd30_count": 0.0,
+     "dpd90_count": 0,
+     "equity_ratio": 0.6,
+     "has_bank_statement": true,
+     "has_financial_statements": true,
+     "in_liquidation": false,
+     "inquiries_30d": 0.0,
+     "legal_form": "ООО",
+     "log_revenue_12m": 19.344939645515378,
+     "mass_address": false,
+     "monthly_revenue": 21000000.000833333,
+     "new_payment": "662347.09",
+     "pti": 0.07439748047323819,
+     "requested_rate": 0.2,
+     "tax_debt_amount": 0.0,
+     "thin_file": false,
+     "turnover_cv": 0.15202460886268407
+    },
+    "result": {
+     "grade": "A",
+     "grade_name": "минимальный риск",
+     "model_version": "scorecard-v1-20261019",
+     "pd": 0.00296,
+     "points": {
+      "account_margin": {
+       "avg_points": 34.23,
+       "bin": "(4%; 9%]",
+       "max_points": 60,
+       "points": 49
+      },
+      "arbitration_cases": {
+       "avg_points": 14.58,
+       "bin": "нет",
+       "max_points": 16,
+       "points": 16
+      },
+      "business_age_years": {
+       "avg_points": 19.35,
+       "bin": "(5.6; 11]",
+       "max_points": 44,
+       "points": 19
+      },
+      "dpd30_count": {
+       "avg_points": 21.0,
+       "bin": "нет",
+       "max_points": 24,
+       "points": 24
+      },
+      "equity_ratio": {
+       "avg_points": 21.31,
+       "bin": "(56%; 92%]",
+       "max_points": 47,
+       "points": 34
+      },
+      "inquiries_30d": {
+       "avg_points": 5.01,
+       "bin": "нет",
+       "max_points": 7,
+       "points": 7
+      },
+      "log_revenue_12m": {
+       "avg_points": 14.87,
+       "bin": "> 66 млн ₽",
+       "max_points": 27,
+       "points": 27
+      },
+      "pti": {
+       "avg_points": 12.78,
+       "bin": "(0.05; 0.094]",
+       "max_points": 24,
+       "points": 20
+      },
+      "tax_debt_amount": {
+       "avg_points": 15.1,
+       "bin": "нет",
+       "max_points": 20,
+       "points": 20
+      },
+      "turnover_cv": {
+       "avg_points": 12.18,
+       "bin": "≤ 0.2",
+       "max_points": 26,
+       "points": 26
+      }
+     },
+     "reasons": [],
+     "score": 655
+    }
+   }
+  ],
+  "status": "approved"
+ },
+ "liquidation": {
+  "evaluations": [
+   {
+    "decision": {
+     "next_steps": "Вы можете посмотреть причины решения и условия других продуктов",
+     "outcome": "rejected",
+     "policy_status": "demo_draft",
+     "policy_version": "demo-0.3.0",
+     "reasons": [
+      "Компания находится в процессе ликвидации"
+     ]
+    },
+    "features": {
+     "account_margin": 0.033825695252738486,
+     "account_suspended": false,
+     "app_date": "2026-10-19",
+     "arbitration_cases": 0.0,
+     "bankruptcy_case": false,
+     "bki_monthly_payment": 70000.0,
+     "business_age_years": 2.099931553730322,
+     "current_overdue": false,
+     "declared_revenue_gap": 0.04879016373653166,
+     "director_disqualified": false,
+     "dpd30_count": 0.0,
+     "dpd90_count": 0,
+     "equity_ratio": 0.1045140313421232,
+     "has_bank_statement": true,
+     "has_financial_statements": true,
+     "in_liquidation": true,
+     "inquiries_30d": 0.0,
+     "legal_form": "ООО",
+     "log_revenue_12m": 16.95534317505912,
+     "mass_address": false,
+     "monthly_revenue": 1924999.9991666665,
+     "new_payment": "193011.98",
+     "pti": 0.13662960005914698,
+     "requested_rate": 0.28,
+     "tax_debt_amount": 0.0,
+     "thin_file": false,
+     "turnover_cv": 0.4208016235859852
+    },
+    "result": {
+     "grade": "D",
+     "grade_name": "умеренный",
+     "model_version": "scorecard-v1-20261019",
+     "pd": 0.03365,
+     "points": {
+      "account_margin": {
+       "avg_points": 34.23,
+       "bin": "(2%; 4%]",
+       "max_points": 60,
+       "points": 35
+      },
+      "arbitration_cases": {
+       "avg_points": 14.58,
+       "bin": "нет",
+       "max_points": 16,
+       "points": 16
+      },
+      "business_age_years": {
+       "avg_points": 19.35,
+       "bin": "(1.3; 5.6]",
+       "max_points": 44,
+       "points": 11
+      },
+      "dpd30_count": {
+       "avg_points": 21.0,
+       "bin": "нет",
+       "max_points": 24,
+       "points": 24
+      },
+      "equity_ratio": {
+       "avg_points": 21.31,
+       "bin": "(1%; 22%]",
+       "max_points": 47,
+       "points": 20
+      },
+      "inquiries_30d": {
+       "avg_points": 5.01,
+       "bin": "нет",
+       "max_points": 7,
+       "points": 7
+      },
+      "log_revenue_12m": {
+       "avg_points": 14.87,
+       "bin": "(8.9 млн ₽; 66 млн ₽]",
+       "max_points": 27,
+       "points": 20
+      },
+      "pti": {
+       "avg_points": 12.78,
+       "bin": "(0.094; 0.22]",
+       "max_points": 24,
+       "points": 14
+      },
+      "tax_debt_amount": {
+       "avg_points": 15.1,
+       "bin": "нет",
+       "max_points": 20,
+       "points": 20
+      },
+      "turnover_cv": {
+       "avg_points": 12.18,
+       "bin": "(0.41; 0.48]",
+       "max_points": 26,
+       "points": 4
+      }
+     },
+     "reasons": [
+      {
+       "detail": "Возраст бизнеса, лет: (1.3; 5.6]",
+       "feature": "business_age_years",
+       "points_below_avg": 8.4,
+       "text": "Небольшой срок работы бизнеса"
+      },
+      {
+       "detail": "Нестабильность оборотов (коэф. вариации): (0.41; 0.48]",
+       "feature": "turnover_cv",
+       "points_below_avg": 8.2,
+       "text": "Нестабильные поступления на счёт"
+      }
+     ],
+     "score": 584
+    }
+   }
+  ],
+  "status": "rejected"
+ },
+ "nodocs": {
+  "after_info": {
+   "answer": {
+    "has_bank_statement": true,
+    "has_financial_statements": true
+   },
+   "evaluations": [
+    {
+     "decision": {
+      "info_request": {
+       "fields": [
+        {
+         "key": "has_bank_statement",
+         "label": "Получить выписку за 12 месяцев из демо-данных",
+         "required": true,
+         "type": "boolean"
+        },
+        {
+         "key": "has_financial_statements",
+         "label": "Получить бухгалтерскую отчётность из демо-данных",
+         "required": true,
+         "type": "boolean"
+        }
+       ],
+       "message": "Дополните сведения о компании"
+      },
+      "next_steps": "Дополните данные и отправьте их на повторную оценку",
+      "outcome": "info_requested",
+      "policy_status": "demo_draft",
+      "policy_version": "demo-0.3.0",
+      "reasons": [
+       "Нужны дополнительные данные для рассмотрения заявки"
+      ]
+     },
+     "features": {
+      "account_margin": null,
+      "account_suspended": false,
+      "app_date": "2026-10-19",
+      "arbitration_cases": 0.0,
+      "bankruptcy_case": false,
+      "bki_monthly_payment": 0.0,
+      "business_age_years": 4.0,
+      "current_overdue": false,
+      "declared_revenue_gap": null,
+      "director_disqualified": false,
+      "dpd30_count": 0.0,
+      "dpd90_count": 0,
+      "equity_ratio": null,
+      "has_bank_statement": false,
+      "has_financial_statements": false,
+      "in_liquidation": false,
+      "inquiries_30d": 0.0,
+      "legal_form": "ООО",
+      "log_revenue_12m": null,
+      "mass_address": false,
+      "monthly_revenue": 3937499.999166666,
+      "new_payment": "329856.33",
+      "pti": 0.08796168800000001,
+      "requested_rate": 0.225,
+      "tax_debt_amount": 0.0,
+      "thin_file": false,
+      "turnover_cv": null
+     },
+     "result": {
+      "grade": "D",
+      "grade_name": "умеренный",
+      "model_version": "scorecard-v1-20261019",
+      "pd": 0.02659,
+      "points": {
+       "account_margin": {
+        "avg_points": 34.23,
+        "bin": "нет данных",
+        "max_points": 60,
+        "points": 32
+       },
+       "arbitration_cases": {
+        "avg_points": 14.58,
+        "bin": "нет",
+        "max_points": 16,
+        "points": 16
+       },
+       "business_age_years": {
+        "avg_points": 19.35,
+        "bin": "(1.3; 5.6]",
+        "max_points": 44,
+        "points": 11
+       },
+       "dpd30_count": {
+        "avg_points": 21.0,
+        "bin": "нет",
+        "max_points": 24,
+        "points": 24
+       },
+       "equity_ratio": {
+        "avg_points": 21.31,
+        "bin": "нет данных",
+        "max_points": 47,
+        "points": 19
+       },
+       "inquiries_30d": {
+        "avg_points": 5.01,
+        "bin": "нет",
+        "max_points": 7,
+        "points": 7
+       },
+       "log_revenue_12m": {
+        "avg_points": 14.87,
+        "bin": "нет данных",
+        "max_points": 27,
+        "points": 17
+       },
+       "pti": {
+        "avg_points": 12.78,
+        "bin": "(0.05; 0.094]",
+        "max_points": 24,
+        "points": 20
+       },
+       "tax_debt_amount": {
+        "avg_points": 15.1,
+        "bin": "нет",
+        "max_points": 20,
+        "points": 20
+       },
+       "turnover_cv": {
+        "avg_points": 12.18,
+        "bin": "нет данных",
+        "max_points": 26,
+        "points": 12
+       }
+      },
+      "reasons": [
+       {
+        "detail": "Возраст бизнеса, лет: (1.3; 5.6]",
+        "feature": "business_age_years",
+        "points_below_avg": 8.4,
+        "text": "Небольшой срок работы бизнеса"
+       }
+      ],
+      "score": 591
+     }
+    },
+    {
+     "decision": {
+      "approved_amount": "5000000.00",
+      "monthly_payment": "329856.33",
+      "next_steps": "Примите условия, чтобы перейти к подписанию",
+      "offer_features": {
+       "account_margin": 0.042575875564566434,
+       "account_suspended": false,
+       "app_date": "2026-10-19",
+       "arbitration_cases": 0.0,
+       "bankruptcy_case": false,
+       "bki_monthly_payment": 0.0,
+       "business_age_years": 4.0,
+       "current_overdue": false,
+       "declared_revenue_gap": 0.04879016395779185,
+       "director_disqualified": false,
+       "dpd30_count": 0.0,
+       "dpd90_count": 0,
+       "equity_ratio": null,
+       "has_bank_statement": true,
+       "has_financial_statements": true,
+       "in_liquidation": false,
+       "inquiries_30d": 0.0,
+       "legal_form": "ООО",
+       "log_revenue_12m": 17.670963211692385,
+       "mass_address": false,
+       "monthly_revenue": 3937499.999166666,
+       "new_payment": "329856.33",
+       "pti": 0.08377303620820593,
+       "requested_rate": 0.225,
+       "tax_debt_amount": 0.0,
+       "thin_file": false,
+       "turnover_cv": 0.3268605314377057
+      },
+      "offer_scoring": {
+       "grade": "C",
+       "grade_name": "умеренно низкий",
+       "model_version": "scorecard-v1-20261019",
+       "pd": 0.01443,
+       "points": {
+        "account_margin": {
+         "avg_points": 34.23,
+         "bin": "(4%; 9%]",
+         "max_points": 60,
+         "points": 49
+        },
+        "arbitration_cases": {
+         "avg_points": 14.58,
+         "bin": "нет",
+         "max_points": 16,
+         "points": 16
+        },
+        "business_age_years": {
+         "avg_points": 19.35,
+         "bin": "(1.3; 5.6]",
+         "max_points": 44,
+         "points": 11
+        },
+        "dpd30_count": {
+         "avg_points": 21.0,
+         "bin": "нет",
+         "max_points": 24,
+         "points": 24
+        },
+        "equity_ratio": {
+         "avg_points": 21.31,
+         "bin": "нет данных",
+         "max_points": 47,
+         "points": 19
+        },
+        "inquiries_30d": {
+         "avg_points": 5.01,
+         "bin": "нет",
+         "max_points": 7,
+         "points": 7
+        },
+        "log_revenue_12m": {
+         "avg_points": 14.87,
+         "bin": "(8.9 млн ₽; 66 млн ₽]",
+         "max_points": 27,
+         "points": 20
+        },
+        "pti": {
+         "avg_points": 12.78,
+         "bin": "(0.05; 0.094]",
+         "max_points": 24,
+         "points": 20
+        },
+        "tax_debt_amount": {
+         "avg_points": 15.1,
+         "bin": "нет",
+         "max_points": 20,
+         "points": 20
+        },
+        "turnover_cv": {
+         "avg_points": 12.18,
+         "bin": "(0.3; 0.41]",
+         "max_points": 26,
+         "points": 10
+        }
+       },
+       "reasons": [
+        {
+         "detail": "Возраст бизнеса, лет: (1.3; 5.6]",
+         "feature": "business_age_years",
+         "points_below_avg": 8.4,
+         "text": "Небольшой срок работы бизнеса"
+        }
+       ],
+       "score": 609
+      },
+      "outcome": "approved",
+      "policy_status": "demo_draft",
+      "policy_version": "demo-0.3.0",
+      "product_id": "OBOR",
+      "rate": 22.5,
+      "reasons": [
+       "Запрошенные условия соответствуют правилам демо"
+      ],
+      "term_months": 18
+     },
+     "features": {
+      "account_margin": 0.042575875564566434,
+      "account_suspended": false,
+      "app_date": "2026-10-19",
+      "arbitration_cases": 0.0,
+      "bankruptcy_case": false,
+      "bki_monthly_payment": 0.0,
+      "business_age_years": 4.0,
+      "current_overdue": false,
+      "declared_revenue_gap": 0.04879016395779185,
+      "director_disqualified": false,
+      "dpd30_count": 0.0,
+      "dpd90_count": 0,
+      "equity_ratio": null,
+      "has_bank_statement": true,
+      "has_financial_statements": true,
+      "in_liquidation": false,
+      "inquiries_30d": 0.0,
+      "legal_form": "ООО",
+      "log_revenue_12m": 17.670963211692385,
+      "mass_address": false,
+      "monthly_revenue": 3937499.999166666,
+      "new_payment": "329856.33",
+      "pti": 0.08377303620820593,
+      "requested_rate": 0.225,
+      "tax_debt_amount": 0.0,
+      "thin_file": false,
+      "turnover_cv": 0.3268605314377057
+     },
+     "result": {
+      "grade": "C",
+      "grade_name": "умеренно низкий",
+      "model_version": "scorecard-v1-20261019",
+      "pd": 0.01443,
+      "points": {
+       "account_margin": {
+        "avg_points": 34.23,
+        "bin": "(4%; 9%]",
+        "max_points": 60,
+        "points": 49
+       },
+       "arbitration_cases": {
+        "avg_points": 14.58,
+        "bin": "нет",
+        "max_points": 16,
+        "points": 16
+       },
+       "business_age_years": {
+        "avg_points": 19.35,
+        "bin": "(1.3; 5.6]",
+        "max_points": 44,
+        "points": 11
+       },
+       "dpd30_count": {
+        "avg_points": 21.0,
+        "bin": "нет",
+        "max_points": 24,
+        "points": 24
+       },
+       "equity_ratio": {
+        "avg_points": 21.31,
+        "bin": "нет данных",
+        "max_points": 47,
+        "points": 19
+       },
+       "inquiries_30d": {
+        "avg_points": 5.01,
+        "bin": "нет",
+        "max_points": 7,
+        "points": 7
+       },
+       "log_revenue_12m": {
+        "avg_points": 14.87,
+        "bin": "(8.9 млн ₽; 66 млн ₽]",
+        "max_points": 27,
+        "points": 20
+       },
+       "pti": {
+        "avg_points": 12.78,
+        "bin": "(0.05; 0.094]",
+        "max_points": 24,
+        "points": 20
+       },
+       "tax_debt_amount": {
+        "avg_points": 15.1,
+        "bin": "нет",
+        "max_points": 20,
+        "points": 20
+       },
+       "turnover_cv": {
+        "avg_points": 12.18,
+        "bin": "(0.3; 0.41]",
+        "max_points": 26,
+        "points": 10
+       }
+      },
+      "reasons": [
+       {
+        "detail": "Возраст бизнеса, лет: (1.3; 5.6]",
+        "feature": "business_age_years",
+        "points_below_avg": 8.4,
+        "text": "Небольшой срок работы бизнеса"
+       }
+      ],
+      "score": 609
+     }
+    }
+   ],
+   "status": "approved"
+  },
+  "evaluations": [
+   {
+    "decision": {
+     "info_request": {
+      "fields": [
+       {
+        "key": "has_bank_statement",
+        "label": "Получить выписку за 12 месяцев из демо-данных",
+        "required": true,
+        "type": "boolean"
+       },
+       {
+        "key": "has_financial_statements",
+        "label": "Получить бухгалтерскую отчётность из демо-данных",
+        "required": true,
+        "type": "boolean"
+       }
+      ],
+      "message": "Дополните сведения о компании"
+     },
+     "next_steps": "Дополните данные и отправьте их на повторную оценку",
+     "outcome": "info_requested",
+     "policy_status": "demo_draft",
+     "policy_version": "demo-0.3.0",
+     "reasons": [
+      "Нужны дополнительные данные для рассмотрения заявки"
+     ]
+    },
+    "features": {
+     "account_margin": null,
+     "account_suspended": false,
+     "app_date": "2026-10-19",
+     "arbitration_cases": 0.0,
+     "bankruptcy_case": false,
+     "bki_monthly_payment": 0.0,
+     "business_age_years": 4.0,
+     "current_overdue": false,
+     "declared_revenue_gap": null,
+     "director_disqualified": false,
+     "dpd30_count": 0.0,
+     "dpd90_count": 0,
+     "equity_ratio": null,
+     "has_bank_statement": false,
+     "has_financial_statements": false,
+     "in_liquidation": false,
+     "inquiries_30d": 0.0,
+     "legal_form": "ООО",
+     "log_revenue_12m": null,
+     "mass_address": false,
+     "monthly_revenue": 3937499.999166666,
+     "new_payment": "329856.33",
+     "pti": 0.08796168800000001,
+     "requested_rate": 0.225,
+     "tax_debt_amount": 0.0,
+     "thin_file": false,
+     "turnover_cv": null
+    },
+    "result": {
+     "grade": "D",
+     "grade_name": "умеренный",
+     "model_version": "scorecard-v1-20261019",
+     "pd": 0.02659,
+     "points": {
+      "account_margin": {
+       "avg_points": 34.23,
+       "bin": "нет данных",
+       "max_points": 60,
+       "points": 32
+      },
+      "arbitration_cases": {
+       "avg_points": 14.58,
+       "bin": "нет",
+       "max_points": 16,
+       "points": 16
+      },
+      "business_age_years": {
+       "avg_points": 19.35,
+       "bin": "(1.3; 5.6]",
+       "max_points": 44,
+       "points": 11
+      },
+      "dpd30_count": {
+       "avg_points": 21.0,
+       "bin": "нет",
+       "max_points": 24,
+       "points": 24
+      },
+      "equity_ratio": {
+       "avg_points": 21.31,
+       "bin": "нет данных",
+       "max_points": 47,
+       "points": 19
+      },
+      "inquiries_30d": {
+       "avg_points": 5.01,
+       "bin": "нет",
+       "max_points": 7,
+       "points": 7
+      },
+      "log_revenue_12m": {
+       "avg_points": 14.87,
+       "bin": "нет данных",
+       "max_points": 27,
+       "points": 17
+      },
+      "pti": {
+       "avg_points": 12.78,
+       "bin": "(0.05; 0.094]",
+       "max_points": 24,
+       "points": 20
+      },
+      "tax_debt_amount": {
+       "avg_points": 15.1,
+       "bin": "нет",
+       "max_points": 20,
+       "points": 20
+      },
+      "turnover_cv": {
+       "avg_points": 12.18,
+       "bin": "нет данных",
+       "max_points": 26,
+       "points": 12
+      }
+     },
+     "reasons": [
+      {
+       "detail": "Возраст бизнеса, лет: (1.3; 5.6]",
+       "feature": "business_age_years",
+       "points_below_avg": 8.4,
+       "text": "Небольшой срок работы бизнеса"
+      }
+     ],
+     "score": 591
+    }
+   }
+  ],
+  "status": "info_requested"
+ },
+ "seasonal": {
+  "evaluations": [
+   {
+    "decision": {
+     "next_steps": "Заявка ожидает проверки сотрудником",
+     "outcome": "manual_review",
+     "policy_status": "demo_draft",
+     "policy_version": "demo-0.3.0",
+     "reasons": [
+      "Оценка риска или недостаточная кредитная история требуют проверки сотрудником"
+     ]
+    },
+    "features": {
+     "account_margin": 0.031693512664874635,
+     "account_suspended": false,
+     "app_date": "2026-10-19",
+     "arbitration_cases": 0.0,
+     "bankruptcy_case": false,
+     "bki_monthly_payment": 90000.0,
+     "business_age_years": 4.498288843258043,
+     "current_overdue": false,
+     "declared_revenue_gap": 0.04879016522763308,
+     "director_disqualified": false,
+     "dpd30_count": 0.0,
+     "dpd90_count": 0,
+     "equity_ratio": null,
+     "has_bank_statement": true,
+     "has_financial_statements": false,
+     "in_liquidation": false,
+     "inquiries_30d": 0.0,
+     "legal_form": "ИП",
+     "log_revenue_12m": 16.754672481088072,
+     "mass_address": false,
+     "monthly_revenue": 1575000.0016666667,
+     "new_payment": "424430.07",
+     "pti": 0.32662226632103464,
+     "requested_rate": 0.235,
+     "tax_debt_amount": 0.0,
+     "thin_file": false,
+     "turnover_cv": 0.9405249801515898
+    },
+    "result": {
+     "grade": "D",
+     "grade_name": "умеренный",
+     "model_version": "scorecard-v1-20261019",
+     "pd": 0.04693,
+     "points": {
+      "account_margin": {
+       "avg_points": 34.23,
+       "bin": "(2%; 4%]",
+       "max_points": 60,
+       "points": 35
+      },
+      "arbitration_cases": {
+       "avg_points": 14.58,
+       "bin": "нет",
+       "max_points": 16,
+       "points": 16
+      },
+      "business_age_years": {
+       "avg_points": 19.35,
+       "bin": "(1.3; 5.6]",
+       "max_points": 44,
+       "points": 11
+      },
+      "dpd30_count": {
+       "avg_points": 21.0,
+       "bin": "нет",
+       "max_points": 24,
+       "points": 24
+      },
+      "equity_ratio": {
+       "avg_points": 21.31,
+       "bin": "нет данных",
+       "max_points": 47,
+       "points": 19
+      },
+      "inquiries_30d": {
+       "avg_points": 5.01,
+       "bin": "нет",
+       "max_points": 7,
+       "points": 7
+      },
+      "log_revenue_12m": {
+       "avg_points": 14.87,
+       "bin": "(8.9 млн ₽; 66 млн ₽]",
+       "max_points": 27,
+       "points": 20
+      },
+      "pti": {
+       "avg_points": 12.78,
+       "bin": "(0.22; 0.62]",
+       "max_points": 24,
+       "points": 9
+      },
+      "tax_debt_amount": {
+       "avg_points": 15.1,
+       "bin": "нет",
+       "max_points": 20,
+       "points": 20
+      },
+      "turnover_cv": {
+       "avg_points": 12.18,
+       "bin": "> 0.48",
+       "max_points": 26,
+       "points": 0
+      }
+     },
+     "reasons": [
+      {
+       "detail": "Нестабильность оборотов (коэф. вариации): > 0.48",
+       "feature": "turnover_cv",
+       "points_below_avg": 12.2,
+       "text": "Нестабильные поступления на счёт"
+      },
+      {
+       "detail": "Возраст бизнеса, лет: (1.3; 5.6]",
+       "feature": "business_age_years",
+       "points_below_avg": 8.4,
+       "text": "Небольшой срок работы бизнеса"
+      },
+      {
+       "detail": "Платежи по кредитам (с новым) / месячный оборот: (0.22; 0.62]",
+       "feature": "pti",
+       "points_below_avg": 3.8,
+       "text": "Высокая нагрузка платежами относительно оборота"
+      }
+     ],
+     "score": 574
+    }
+   }
+  ],
+  "status": "manual_review"
+ },
+ "shell": {
+  "evaluations": [
+   {
+    "decision": {
+     "next_steps": "Вы можете посмотреть причины решения и условия других продуктов",
+     "outcome": "rejected",
+     "policy_status": "demo_draft",
+     "policy_version": "demo-0.3.0",
+     "reasons": [
+      "Руководитель компании дисквалифицирован"
+     ]
+    },
+    "features": {
+     "account_margin": -0.009030721266974462,
+     "account_suspended": false,
+     "app_date": "2026-10-19",
+     "arbitration_cases": 0.0,
+     "bankruptcy_case": false,
+     "bki_monthly_payment": 0.0,
+     "business_age_years": 0.8980150581793293,
+     "current_overdue": false,
+     "declared_revenue_gap": 0.04879016448689225,
+     "director_disqualified": true,
+     "dpd30_count": 0.0,
+     "dpd90_count": 0,
+     "equity_ratio": 0.4975043651858438,
+     "has_bank_statement": true,
+     "has_financial_statements": true,
+     "in_liquidation": false,
+     "inquiries_30d": 2.0,
+     "legal_form": "ООО",
+     "log_revenue_12m": 17.265498104113323,
+     "mass_address": true,
+     "monthly_revenue": 2625000.000833333,
+     "new_payment": "241264.97",
+     "pti": 0.09191046473272685,
+     "requested_rate": 0.28,
+     "tax_debt_amount": 0.0,
+     "thin_file": true,
+     "turnover_cv": 0.7945811067464007
+    },
+    "result": {
+     "grade": "E",
+     "grade_name": "повышенный",
+     "model_version": "scorecard-v1-20261019",
+     "pd": 0.06511,
+     "points": {
+      "account_margin": {
+       "avg_points": 34.23,
+       "bin": "(-3%; 2%]",
+       "max_points": 60,
+       "points": 24
+      },
+      "arbitration_cases": {
+       "avg_points": 14.58,
+       "bin": "нет",
+       "max_points": 16,
+       "points": 16
+      },
+      "business_age_years": {
+       "avg_points": 19.35,
+       "bin": "≤ 1.3",
+       "max_points": 44,
+       "points": 0
+      },
+      "dpd30_count": {
+       "avg_points": 21.0,
+       "bin": "нет",
+       "max_points": 24,
+       "points": 24
+      },
+      "equity_ratio": {
+       "avg_points": 21.31,
+       "bin": "(22%; 56%]",
+       "max_points": 47,
+       "points": 27
+      },
+      "inquiries_30d": {
+       "avg_points": 5.01,
+       "bin": "да",
+       "max_points": 7,
+       "points": 0
+      },
+      "log_revenue_12m": {
+       "avg_points": 14.87,
+       "bin": "(8.9 млн ₽; 66 млн ₽]",
+       "max_points": 27,
+       "points": 20
+      },
+      "pti": {
+       "avg_points": 12.78,
+       "bin": "(0.05; 0.094]",
+       "max_points": 24,
+       "points": 20
+      },
+      "tax_debt_amount": {
+       "avg_points": 15.1,
+       "bin": "нет",
+       "max_points": 20,
+       "points": 20
+      },
+      "turnover_cv": {
+       "avg_points": 12.18,
+       "bin": "> 0.48",
+       "max_points": 26,
+       "points": 0
+      }
+     },
+     "reasons": [
+      {
+       "detail": "Возраст бизнеса, лет: ≤ 1.3",
+       "feature": "business_age_years",
+       "points_below_avg": 19.4,
+       "text": "Небольшой срок работы бизнеса"
+      },
+      {
+       "detail": "Нестабильность оборотов (коэф. вариации): > 0.48",
+       "feature": "turnover_cv",
+       "points_below_avg": 12.2,
+       "text": "Нестабильные поступления на счёт"
+      },
+      {
+       "detail": "Чистый приток по счёту, доля оборота: (-3%; 2%]",
+       "feature": "account_margin",
+       "points_below_avg": 10.2,
+       "text": "Низкий чистый приток денег по счёту"
+      }
+     ],
+     "score": 564
+    }
+   }
+  ],
+  "status": "rejected"
+ },
+ "taxdebt": {
+  "evaluations": [
+   {
+    "decision": {
+     "approved_amount": "8000000.00",
+     "monthly_payment": "417003.20",
+     "next_steps": "Примите условия, чтобы перейти к подписанию",
+     "offer_features": {
+      "account_margin": 0.02140152789406824,
+      "account_suspended": false,
+      "app_date": "2026-10-19",
+      "arbitration_cases": 0.0,
+      "bankruptcy_case": false,
+      "bki_monthly_payment": 260000.0,
+      "business_age_years": 5.9986310746064335,
+      "current_overdue": false,
+      "declared_revenue_gap": 0.04879016403337747,
+      "director_disqualified": false,
+      "dpd30_count": 1.0,
+      "dpd90_count": 0,
+      "equity_ratio": 0.9827802746061064,
+      "has_bank_statement": true,
+      "has_financial_statements": true,
+      "in_liquidation": false,
+      "inquiries_30d": 0.0,
+      "legal_form": "ООО",
+      "log_revenue_12m": 18.11279596404701,
+      "mass_address": false,
+      "monthly_revenue": 6124999.9991666665,
+      "new_payment": "417003.20",
+      "pti": 0.11053113470891579,
+      "requested_rate": 0.225,
+      "tax_debt_amount": 410000.0,
+      "thin_file": false,
+      "turnover_cv": 0.10281952378709128
+     },
+     "offer_scoring": {
+      "grade": "C",
+      "grade_name": "умеренно низкий",
+      "model_version": "scorecard-v1-20261019",
+      "pd": 0.01711,
+      "points": {
+       "account_margin": {
+        "avg_points": 34.23,
+        "bin": "(2%; 4%]",
+        "max_points": 60,
+        "points": 35
+       },
+       "arbitration_cases": {
+        "avg_points": 14.58,
+        "bin": "нет",
+        "max_points": 16,
+        "points": 16
+       },
+       "business_age_years": {
+        "avg_points": 19.35,
+        "bin": "(5.6; 11]",
+        "max_points": 44,
+        "points": 19
+       },
+       "dpd30_count": {
+        "avg_points": 21.0,
+        "bin": "да",
+        "max_points": 24,
+        "points": 0
+       },
+       "equity_ratio": {
+        "avg_points": 21.31,
+        "bin": "> 92%",
+        "max_points": 47,
+        "points": 47
+       },
+       "inquiries_30d": {
+        "avg_points": 5.01,
+        "bin": "нет",
+        "max_points": 7,
+        "points": 7
+       },
+       "log_revenue_12m": {
+        "avg_points": 14.87,
+        "bin": "> 66 млн ₽",
+        "max_points": 27,
+        "points": 27
+       },
+       "pti": {
+        "avg_points": 12.78,
+        "bin": "(0.094; 0.22]",
+        "max_points": 24,
+        "points": 14
+       },
+       "tax_debt_amount": {
+        "avg_points": 15.1,
+        "bin": "да",
+        "max_points": 20,
+        "points": 0
+       },
+       "turnover_cv": {
+        "avg_points": 12.18,
+        "bin": "≤ 0.2",
+        "max_points": 26,
+        "points": 26
+       }
+      },
+      "reasons": [
+       {
+        "detail": "Просрочки 30+ дней (число случаев): да",
+        "feature": "dpd30_count",
+        "points_below_avg": 21.0,
+        "text": "Были просрочки по кредитам"
+       },
+       {
+        "detail": "Налоговая недоимка: да",
+        "feature": "tax_debt_amount",
+        "points_below_avg": 15.1,
+        "text": "Есть налоговая задолженность"
+       }
+      ],
+      "score": 604
+     },
+     "outcome": "approved",
+     "policy_status": "demo_draft",
+     "policy_version": "demo-0.3.0",
+     "product_id": "OBOR",
+     "rate": 22.5,
+     "reasons": [
+      "Запрошенные условия соответствуют правилам демо"
+     ],
+     "term_months": 24
+    },
+    "features": {
+     "account_margin": 0.02140152789406824,
+     "account_suspended": false,
+     "app_date": "2026-10-19",
+     "arbitration_cases": 0.0,
+     "bankruptcy_case": false,
+     "bki_monthly_payment": 260000.0,
+     "business_age_years": 5.9986310746064335,
+     "current_overdue": false,
+     "declared_revenue_gap": 0.04879016403337747,
+     "director_disqualified": false,
+     "dpd30_count": 1.0,
+     "dpd90_count": 0,
+     "equity_ratio": 0.9827802746061064,
+     "has_bank_statement": true,
+     "has_financial_statements": true,
+     "in_liquidation": false,
+     "inquiries_30d": 0.0,
+     "legal_form": "ООО",
+     "log_revenue_12m": 18.11279596404701,
+     "mass_address": false,
+     "monthly_revenue": 6124999.9991666665,
+     "new_payment": "417003.20",
+     "pti": 0.11053113470891579,
+     "requested_rate": 0.225,
+     "tax_debt_amount": 410000.0,
+     "thin_file": false,
+     "turnover_cv": 0.10281952378709128
+    },
+    "result": {
+     "grade": "C",
+     "grade_name": "умеренно низкий",
+     "model_version": "scorecard-v1-20261019",
+     "pd": 0.01711,
+     "points": {
+      "account_margin": {
+       "avg_points": 34.23,
+       "bin": "(2%; 4%]",
+       "max_points": 60,
+       "points": 35
+      },
+      "arbitration_cases": {
+       "avg_points": 14.58,
+       "bin": "нет",
+       "max_points": 16,
+       "points": 16
+      },
+      "business_age_years": {
+       "avg_points": 19.35,
+       "bin": "(5.6; 11]",
+       "max_points": 44,
+       "points": 19
+      },
+      "dpd30_count": {
+       "avg_points": 21.0,
+       "bin": "да",
+       "max_points": 24,
+       "points": 0
+      },
+      "equity_ratio": {
+       "avg_points": 21.31,
+       "bin": "> 92%",
+       "max_points": 47,
+       "points": 47
+      },
+      "inquiries_30d": {
+       "avg_points": 5.01,
+       "bin": "нет",
+       "max_points": 7,
+       "points": 7
+      },
+      "log_revenue_12m": {
+       "avg_points": 14.87,
+       "bin": "> 66 млн ₽",
+       "max_points": 27,
+       "points": 27
+      },
+      "pti": {
+       "avg_points": 12.78,
+       "bin": "(0.094; 0.22]",
+       "max_points": 24,
+       "points": 14
+      },
+      "tax_debt_amount": {
+       "avg_points": 15.1,
+       "bin": "да",
+       "max_points": 20,
+       "points": 0
+      },
+      "turnover_cv": {
+       "avg_points": 12.18,
+       "bin": "≤ 0.2",
+       "max_points": 26,
+       "points": 26
+      }
+     },
+     "reasons": [
+      {
+       "detail": "Просрочки 30+ дней (число случаев): да",
+       "feature": "dpd30_count",
+       "points_below_avg": 21.0,
+       "text": "Были просрочки по кредитам"
+      },
+      {
+       "detail": "Налоговая недоимка: да",
+       "feature": "tax_debt_amount",
+       "points_below_avg": 15.1,
+       "text": "Есть налоговая задолженность"
+      }
+     ],
+     "score": 604
+    }
+   }
+  ],
+  "status": "approved"
+ },
+ "young_ip": {
+  "evaluations": [
+   {
+    "decision": {
+     "next_steps": "Заявка ожидает проверки сотрудником",
+     "outcome": "manual_review",
+     "policy_status": "demo_draft",
+     "policy_version": "demo-0.3.0",
+     "reasons": [
+      "Оценка риска или недостаточная кредитная история требуют проверки сотрудником"
+     ]
+    },
+    "features": {
+     "account_margin": 0.06361012471655325,
+     "account_suspended": false,
+     "app_date": "2026-10-19",
+     "arbitration_cases": 0.0,
+     "bankruptcy_case": false,
+     "bki_monthly_payment": 0.0,
+     "business_age_years": 0.3997262149212868,
+     "current_overdue": false,
+     "declared_revenue_gap": 0.048790164169432056,
+     "director_disqualified": false,
+     "dpd30_count": 0.0,
+     "dpd90_count": 0,
+     "equity_ratio": null,
+     "has_bank_statement": true,
+     "has_financial_statements": false,
+     "in_liquidation": false,
+     "inquiries_30d": 1.0,
+     "legal_form": "ИП",
+     "log_revenue_12m": 15.299385247423029,
+     "mass_address": false,
+     "monthly_revenue": 367500.0,
+     "new_payment": "115807.19",
+     "pti": 0.3151216054421769,
+     "requested_rate": 0.28,
+     "tax_debt_amount": 0.0,
+     "thin_file": true,
+     "turnover_cv": 0.3401682616256631
+    },
+    "result": {
+     "grade": "D",
+     "grade_name": "умеренный",
+     "model_version": "scorecard-v1-20261019",
+     "pd": 0.04541,
+     "points": {
+      "account_margin": {
+       "avg_points": 34.23,
+       "bin": "(4%; 9%]",
+       "max_points": 60,
+       "points": 49
+      },
+      "arbitration_cases": {
+       "avg_points": 14.58,
+       "bin": "нет",
+       "max_points": 16,
+       "points": 16
+      },
+      "business_age_years": {
+       "avg_points": 19.35,
+       "bin": "≤ 1.3",
+       "max_points": 44,
+       "points": 0
+      },
+      "dpd30_count": {
+       "avg_points": 21.0,
+       "bin": "нет",
+       "max_points": 24,
+       "points": 24
+      },
+      "equity_ratio": {
+       "avg_points": 21.31,
+       "bin": "нет данных",
+       "max_points": 47,
+       "points": 19
+      },
+      "inquiries_30d": {
+       "avg_points": 5.01,
+       "bin": "да",
+       "max_points": 7,
+       "points": 0
+      },
+      "log_revenue_12m": {
+       "avg_points": 14.87,
+       "bin": "(3.3 млн ₽; 8.9 млн ₽]",
+       "max_points": 27,
+       "points": 15
+      },
+      "pti": {
+       "avg_points": 12.78,
+       "bin": "(0.22; 0.62]",
+       "max_points": 24,
+       "points": 9
+      },
+      "tax_debt_amount": {
+       "avg_points": 15.1,
+       "bin": "нет",
+       "max_points": 20,
+       "points": 20
+      },
+      "turnover_cv": {
+       "avg_points": 12.18,
+       "bin": "(0.3; 0.41]",
+       "max_points": 26,
+       "points": 10
+      }
+     },
+     "reasons": [
+      {
+       "detail": "Возраст бизнеса, лет: ≤ 1.3",
+       "feature": "business_age_years",
+       "points_below_avg": 19.4,
+       "text": "Небольшой срок работы бизнеса"
+      },
+      {
+       "detail": "Запросы КИ за 30 дней: да",
+       "feature": "inquiries_30d",
+       "points_below_avg": 5.0,
+       "text": "Много обращений за кредитами за последний месяц"
+      },
+      {
+       "detail": "Платежи по кредитам (с новым) / месячный оборот: (0.22; 0.62]",
+       "feature": "pti",
+       "points_below_avg": 3.8,
+       "text": "Высокая нагрузка платежами относительно оборота"
+      }
+     ],
+     "score": 575
+    }
+   }
+  ],
+  "status": "manual_review"
+ }
+}
