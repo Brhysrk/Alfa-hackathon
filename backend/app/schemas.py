@@ -65,7 +65,7 @@ class EventOut(BaseModel):
 
 class SubmitIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    consent_bki: bool = False
+    consent_bki: bool = Field(default=False, strict=True)
 
 
 class StepOut(BaseModel):
