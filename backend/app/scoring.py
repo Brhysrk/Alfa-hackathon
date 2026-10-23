@@ -55,7 +55,7 @@ class CompanyData:
         return {k: v[v.inn == inn].copy() for k, v in self.tables.items()}
 
     def clients(self):
-        records = json.loads((Path(self.settings.data_dir) / "demo_personas.json").read_text())
+        records = json.loads((Path(self.settings.data_dir) / "demo_personas.json").read_text(encoding="utf-8"))
         output = []
         for record in records:
             rows = self.tables["applications"]

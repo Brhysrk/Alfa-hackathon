@@ -7,7 +7,7 @@ from .catalog import annuity, money
 
 class DecisionEngine:
     def __init__(self, path, catalog):
-        self.policy = json.loads(Path(path).read_text())
+        self.policy = json.loads(Path(path).read_text(encoding="utf-8"))
         self.catalog = catalog
         if not 0 < self.policy["pti_cap"] < 1:
             raise ValueError("Invalid PTI policy")
