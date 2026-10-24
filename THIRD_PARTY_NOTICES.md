@@ -12,6 +12,7 @@
 | Компонент | Версия | Лицензия из метаданных | Назначение |
 |---|---|---|---|
 | [fastapi](https://github.com/fastapi/fastapi) | 0.156.4 | MIT | HTTP API и OpenAPI |
+| [pydantic](https://github.com/pydantic/pydantic) | 2.14.1 | MIT | Проверка входных данных и генерация схемы |
 | [uvicorn](https://github.com/Kludex/uvicorn) | 0.54.0 | BSD-3-Clause | ASGI-сервер |
 | SQLAlchemy | 2.1.5 | MIT | Модели и транзакции БД |
 | [psycopg](https://github.com/psycopg/psycopg) | 3.3.6 | LGPL-3.0-only | Драйвер PostgreSQL |

@@ -9,7 +9,7 @@ from .catalog import money
 from .integrations import SOURCES
 from .models import (Application, ApplicationInfo, BankReview, Consent, Evaluation, Event, PipelineStep, SourceResponse, now)
 from .offers import business_age_months
-from .portfolio import internal_monthly_payment, lock_borrower
+from .portfolio import internal_monthly_payment, lock_borrower, lock_sqlite_writer
 from .pipeline.snapshot import attempts_by_source, invalidate, load_snapshot
 from .schemas import BankApplicationOut, BankDecision, BankQueueItem
 from .scoring import ScoringUnavailable
@@ -45,6 +45,8 @@ def company_card(inn, snapshot, on_date):
 
 def install_bank_routes(app, *, db, employee, catalog, pipeline, decisions, scoring, view, latest, utc):
     def get_item(session, application_id, lock=False):
+        if lock:
+            lock_sqlite_writer(session)
         query = select(Application).where(Application.id == application_id)
         item = session.scalar(query.with_for_update() if lock else query)
         if item is None:

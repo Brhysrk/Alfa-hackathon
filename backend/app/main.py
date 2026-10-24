@@ -26,7 +26,7 @@ from .integrations import SourceError, SourceNotFound, build_mock_integrations
 from .integrations.contracts import AbsTurnoverResponse, CrmProfile
 from .integrations.validation import Context, check_source
 from .offers import preapproved
-from .portfolio import internal_monthly_payment, lock_borrower
+from .portfolio import internal_monthly_payment, lock_borrower, lock_sqlite_writer
 from .capacity import capacity
 from .pipeline.runner import Pipeline
 from .pipeline.snapshot import load_snapshot
@@ -92,6 +92,8 @@ def create_app(settings=None, scorer=None, llm=None, integrations=None):
         return username
 
     def get_application(session, application_id, owner_id, lock=False):
+        if lock:
+            lock_sqlite_writer(session)
         query = select(Application).where(Application.id == application_id, Application.owner_id == owner_id)
         if lock:
             query = query.with_for_update()
@@ -110,7 +112,7 @@ def create_app(settings=None, scorer=None, llm=None, integrations=None):
         """Решение для клиента: без внутренних полей аудита (применимость модели, основание исключения сотрудника).
 
         Клиентский вид строится из явного списка исключений, а банковская карточка получает решение целиком
-        (`internal=True`): новое поле решения не должно само оказываться у клиента.
+        (`internal=True`). Новое внутреннее поле нужно включить в список исключений.
         """
         if not decision:
             return decision
@@ -353,7 +355,7 @@ def create_app(settings=None, scorer=None, llm=None, integrations=None):
         cap = capacity(decisions.policy, {**features, "bki_monthly_payment": others})
         if Decimal(str(decision["monthly_payment"])) > cap["available"]:
             return ("Лимит клиента изменился: по другим принятым и выданным кредитам этот платёж уже не помещается. "
-                    "Подайте новую заявку на меньшую сумму или срок")
+                    "Подайте новую заявку на меньшую сумму или измените срок")
         return None
 
     def transition(session, item, target, allowed):

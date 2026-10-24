@@ -22,4 +22,20 @@ def test_golden_covers_all_personas():
 def test_persona_matches_golden(settings, key):
     with TestClient(create_app(settings)) as client:
         actual = json.loads(json.dumps(run_persona(client, PASSWORD, key)))
-    assert actual == GOLDEN[key]
+    assert_golden(actual, GOLDEN[key])
+
+
+def assert_golden(actual, expected, path="root"):
+    """Деньги-строки и решения сравниваются точно, float — с допуском на машинное округление."""
+    if isinstance(expected, dict):
+        assert isinstance(actual, dict) and actual.keys() == expected.keys(), path
+        for key in expected:
+            assert_golden(actual[key], expected[key], f"{path}.{key}")
+    elif isinstance(expected, list):
+        assert isinstance(actual, list) and len(actual) == len(expected), path
+        for i, (a, e) in enumerate(zip(actual, expected)):
+            assert_golden(a, e, f"{path}[{i}]")
+    elif isinstance(expected, float):
+        assert actual == pytest.approx(expected, rel=1e-12, abs=1e-12), path
+    else:
+        assert actual == expected, path

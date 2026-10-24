@@ -1,5 +1,7 @@
 # Предложения по контракту API (v0.1): сторона ML
 
+Архив предложений до объединения API. Текущее поведение и пути описаны в [контракте v0.5](../../docs/api-contract.md); таблицы ниже сохраняют контекст прежних веток.
+
 Что проверено: фронтовый черновик [`docs/api-contract.md`](https://github.com/Brhysrk/Alfa-hackathon/blob/main/docs/api-contract.md)
 (ветка `main`, коммит `0446bb3`), бэкенд Тима (ветка `backend`, `96163a1`, `docs/frontend.md` и `docs/openapi.json`),
 контракт данных и скоринга из этой ветки ([integration_contract.md](integration_contract.md), [decision_rules_draft.md](decision_rules_draft.md)).

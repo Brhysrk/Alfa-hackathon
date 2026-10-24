@@ -11,10 +11,21 @@
 import hashlib
 from decimal import Decimal
 from sqlalchemy import select, text
-from sqlalchemy.exc import OperationalError
 from .models import Application, Evaluation
 
 COMMITTED = ("signing", "issued")
+
+
+def lock_sqlite_writer(session):
+    """Занимает запись до чтения статуса: SQLite игнорирует SELECT FOR UPDATE.
+
+    Уже открытая транзакция драйвера сохраняет блокировку. Ошибку занятости базы
+    пропускать нельзя: иначе вызывающий продолжит работу без защиты.
+    """
+    if session.get_bind().dialect.name == "sqlite":
+        connection = session.connection()
+        if not connection.connection.driver_connection.in_transaction:
+            session.execute(text("BEGIN IMMEDIATE"))
 
 
 def lock_borrower(session, inn):
@@ -30,10 +41,7 @@ def lock_borrower(session, inn):
         key = int(hashlib.sha256(inn.encode()).hexdigest()[:15], 16)
         session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": key})
     elif dialect == "sqlite":
-        try:
-            session.execute(text("BEGIN IMMEDIATE"))
-        except OperationalError:  # уже внутри записывающей транзакции: блокировка записи у неё и так есть
-            pass
+        lock_sqlite_writer(session)
 
 
 def internal_monthly_payment(session, inn, exclude_id=None):
