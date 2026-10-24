@@ -47,7 +47,9 @@ min_business_age_months, min_annual_revenue, collateral. Сумма и срок 
 проверку заново: уже полученные ответы берутся из снимка, запрашиваются только недостающие.
 `retry` на заявке без сбоя возвращает её текущее состояние (на черновике 409).
 
-Заявка, созданная до версии 0.5, не имеет согласия на запрос в БКИ: в ответе `consent_required: true`. Для
+Заявка, созданная до версии 0.5, не имеет согласия на запрос в БКИ: в ответе `consent_required: true`. Предложение,
+выданное предыдущей версией при уже сохранённом согласии (в ответе `recalculation_required: true`), продолжается тем же
+`POST /continue` без нового согласия: банк пересчитывает условия на сохранённом снимке. Для
 `manual_review`, `approved`, `counter_offer` продолжение — `POST /applications/{id}/continue` с `{"consent_bki": true}`
 (банк собирает снимок и пересчитывает условия; без согласия 422, при уже сохранённом согласии 409). Для
 `info_requested` и остановленной проверки `consent_bki: true` передаётся в теле `POST /info` и `POST /retry`.
@@ -58,8 +60,9 @@ submitted, checking, enrichment, scoring, scored и итоговый стату�
 outcome, reasons, next_steps, policy_version и policy_status=demo_draft;
 для предложения также approved_amount, term_months, rate (проценты),
 monthly_payment и product_id, а также `capacity` (допустимый платёж по доле оборота и по потоку, какое ограничение
-сработало) и `cashflow_coverage` (покрытие потоком по предложенному платежу). `applicability` описывает, применима ли
-модель к заявке (массовый адрес и ограничение по счёту вне популяции обучения). Сохраняются исходные запрошенные параметры;
+сработало) и `cashflow_coverage` (покрытие потоком по предложенному платежу). Внутреннее поле решения `applicability` (применима ли
+модель; массовый адрес и ограничение по счёту вне популяции обучения, основание исключения) и `audit` (хеши политики и
+модели ручного решения) видит только банк: клиентский ответ строится без них. Сохраняются исходные запрошенные параметры;
 контрпредложение содержит отдельную сумму. next_action принимает submit,
 provide_info, accept_or_decline, sign, wait_review, wait_check, retry_check, none.
 
@@ -85,8 +88,9 @@ declared_revenue: "число". Флаги означают имитацию п�
 возвращается в submitted и проходит конвейер заново на прежнем снимке данных. Если оценка
 недоступна, ответ клиента не теряется: заявка ждёт `POST /retry`.
 
-POST /applications/{id}/accept переводит предложение в signing;
-POST /applications/{id}/decline — в cancelled;
+POST /applications/{id}/accept переводит предложение в signing и занимает лимит клиента;
+POST /applications/{id}/decline — в cancelled (допустим из approved, counter_offer и signing: отказ до подписания
+освобождает лимит);
 POST /applications/{id}/sign принимает {"code":"1234"} и переводит signing
 в issued. signing_code="1234" приходит только в signing. Это имитация
 подписания и выдачи, реальные договоры/платежи отсутствуют.
