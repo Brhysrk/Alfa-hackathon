@@ -273,7 +273,7 @@ function TermField({ value, onChange, min, max, error }) {
         <span className="text-xl font-semibold text-alfa-gray-500">{monthsWord(value)}</span>
       </div>
       {min === max ? (
-        // У овердрафта срок один, ползунок не нужен.
+        // У краткосрочного кредита срок один, ползунок не нужен.
         <p className="mt-2 text-sm text-alfa-gray-500">Срок по этому продукту фиксированный: {formatMonths(max)}</p>
       ) : (
         <>

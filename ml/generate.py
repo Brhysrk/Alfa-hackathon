@@ -57,7 +57,7 @@ SUBCLASS = ["1", "2", "9", "11", "19", "21", "29", "41", "50"]
 
 PRODUCTS = pd.DataFrame([
     # product_id, название, мин/макс сумма, сроки (мес), ставка от/до, мин. возраст бизнеса (мес), мин. выручка/год, залог
-    ("OVD", "Овердрафт", 100_000, 5_000_000, 12, 12, 0.21, 0.26, 6, 3_000_000, "нет"),
+    ("OVD", "Краткосрочный кредит", 100_000, 5_000_000, 12, 12, 0.21, 0.26, 6, 3_000_000, "нет"),
     ("OBOR", "Кредит на пополнение оборотных средств", 300_000, 30_000_000, 6, 36, 0.19, 0.26, 12, 5_000_000, "по решению"),
     ("INV", "Инвестиционный кредит", 500_000, 100_000_000, 12, 84, 0.17, 0.23, 12, 8_000_000, "по решению"),
     ("EXP", "Экспресс-кредит без залога", 50_000, 3_000_000, 3, 24, 0.24, 0.32, 3, 1_000_000, "нет"),
@@ -464,7 +464,7 @@ PERSONAS = [
          region_code="02", age_years=11.0, revenue=240e6, z=1.6, net_margin=0.12, equity_ratio=0.6, current_ratio=2.1, asset_turnover=1.6, turnover_cv=0.15,
          thin_file=False, dpd30_count=0, dpd90_count=0, max_dpd=0, n_obligations=2, bki_total_balance=25e6, bki_monthly_payment=900e3,
          has_tax_debt=False, product_id="INV", amount=25e6, term_m=60, purpose="покупка оборудования"),
-    dict(key="seasonal", title="Сезонный агробизнес -> урезанный овердрафт", name="ИП Сидоров Николай Андреевич", segment="ip_micro", section="A", okved_class=1,
+    dict(key="seasonal", title="Сезонный агробизнес -> урезанный краткосрочный кредит", name="ИП Сидоров Николай Андреевич", segment="ip_micro", section="A", okved_class=1,
          region_code="26", age_years=4.5, revenue=18e6, z=0.1, net_margin=0.10, turnover_cv=0.75, season_amp=0.7, thin_file=False, dpd30_count=0,
          dpd90_count=0, max_dpd=0, n_obligations=1, bki_total_balance=2.0e6, bki_monthly_payment=90e3, has_tax_debt=False,
          product_id="OVD", amount=4.5e6, term_m=12, purpose="кассовый разрыв"),

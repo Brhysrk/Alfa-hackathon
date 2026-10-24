@@ -5,7 +5,7 @@
 export const PRODUCTS = [
   {
     "id": "OVD",
-    "name": "Овердрафт",
+    "name": "Краткосрочный кредит",
     "min_amount": "100000.00",
     "max_amount": "5000000.00",
     "min_term_months": 12,
@@ -1021,7 +1021,7 @@ export const PERSONAS = [
   {
     "login": "demo09@alfa-demo.test",
     "key": "seasonal",
-    "title": "Сезонный агробизнес -> урезанный овердрафт",
+    "title": "Сезонный агробизнес -> урезанный краткосрочный кредит",
     "name": "ИП Сидоров Николай Андреевич",
     "inn": "269990000990",
     "product_id": "OVD",
