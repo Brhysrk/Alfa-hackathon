@@ -30,10 +30,10 @@ def test_full_lifecycle_and_restart(settings):
         accepted = c.post(url + "/accept", headers=h).json()
         assert accepted["status"] == "signing" and accepted["signing_code"] == "1234"
         assert c.post(url + "/accept", headers=h).json() == accepted
-        assert c.post(url + "/decline", headers=h).status_code == 409
         assert c.post(url + "/sign", headers=h, json={"code": "1111"}).status_code == 422
         issued = c.post(url + "/sign", headers=h, json={"code": "1234"}).json()
         assert issued["status"] == "issued" and issued["next_action"] == "none"
+        assert c.post(url + "/decline", headers=h).status_code == 409  # после выдачи отказаться нельзя, до подписания можно
         assert c.post(url + "/sign", headers=h, json={"code": "1234"}).json() == issued
         assert c.post(url + "/submit", headers=h).json() == issued
     with TestClient(create_app(settings)) as restarted:

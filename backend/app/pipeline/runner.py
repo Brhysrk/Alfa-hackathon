@@ -121,15 +121,16 @@ class Pipeline:
             wait(list(self._futures), timeout=self.settings.pipeline_stage_timeout * 2)
 
     def _fence(self, run):
-        """Начало транзакции записи: блокирует запуск, подтверждает владение и обновляет аренду.
+        """Начало транзакции записи: блокирует заявку и запуск, подтверждает владение и обновляет аренду.
 
-        Вызывается до любых изменений заявки в этой транзакции, поэтому статус читается из БД, а не из объекта.
+        Порядок блокировок везде один: сначала строка заявки, потом строка запуска (так же ведут себя маршруты, `claim`
+        и `recover`), иначе два писателя могли бы взаимно блокироваться. Статус читается из БД под блокировкой, а не из
+        объекта: к этому моменту заявку мог уже решить другой экземпляр.
         """
+        app = run.session.scalar(select(Application).where(Application.id == run.item.id).with_for_update()
+                                 .execution_options(populate_existing=True))
         row = run.session.scalar(select(PipelineRun).where(PipelineRun.application_id == run.item.id).with_for_update())
-        if row is None or row.run_id != run.id or row.owner != self.instance:
-            raise RunLost(run.item.id)
-        status = run.session.execute(select(Application.status).where(Application.id == run.item.id)).scalar_one()
-        if status not in PROCESSING:
+        if app is None or row is None or row.run_id != run.id or row.owner != self.instance or app.status not in PROCESSING:
             raise RunLost(run.item.id)
         row.heartbeat_at = now()
 
@@ -187,14 +188,28 @@ class Pipeline:
     def recover(self):
         """После перезапуска заявки без живого запуска возвращаются в submitted и ждут повтора."""
         with self.sessions() as session:
-            for item in session.scalars(select(Application).where(Application.status.in_(PROCESSING))).all():
-                if self.is_active(session, item.id):
-                    continue  # её ведёт другой экземпляр, перехватывать нельзя
-                stale = session.get(PipelineRun, item.id)
-                if stale is not None:
-                    session.delete(stale)
-                if item.status == "submitted" and self._last_step_failed(session, item.id):
-                    continue
+            ids = session.scalars(select(Application.id).where(Application.status.in_(PROCESSING))).all()
+        for application_id in ids:
+            self._recover_one(application_id)
+
+    def _recover_one(self, application_id):
+        """Возвращает в `submitted` одну прерванную заявку, если она всё ещё прервана.
+
+        Список кандидатов читается без блокировки и может устареть: пока шёл перебор, другой экземпляр мог повторить
+        проверку и даже довести заявку до выдачи. Поэтому здесь заявка и запуск блокируются (в общем порядке: заявка,
+        потом запуск), а статус и аренда перечитываются под блокировкой. Заявка вне обработки или с живым запуском не
+        трогается, чужой выданный кредит откатить нельзя.
+        """
+        with self.sessions() as session:
+            item = session.scalar(select(Application).where(Application.id == application_id).with_for_update()
+                                  .execution_options(populate_existing=True))
+            run = session.scalar(select(PipelineRun).where(PipelineRun.application_id == application_id).with_for_update())
+            if run is not None and not self._expired(run):
+                return  # её ведёт другой экземпляр, перехватывать нельзя
+            if run is not None:
+                session.delete(run)
+            if item is not None and item.status in PROCESSING and not (
+                    item.status == "submitted" and self._last_step_failed(session, item.id)):
                 self._fail(session, item, str(uuid4()), "interrupted", now(),
                            "Обработка прервана перезапуском сервиса. Проверку можно повторить", {})
             session.commit()

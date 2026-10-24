@@ -59,9 +59,15 @@ LINK_OR_MARKUP = re.compile(r"https?://|www\.|[\w.+-]+@[\w-]+\.[a-z]{2,}|[{}<>`]
 PROMPT_MARKERS = ("ФАКТЫ:", "Служебная метка", "Никогда не повторяй")
 # Обещания, которых ассистент давать не вправе при любом статусе, и утверждения, противоречащие статусу заявки.
 PROMISES = re.compile(r"гаранти\w+|(?:точно|обязательно|наверняка|непременно)\s+(?:одобр|выда)\w+|без\s+проверк\w+", re.I)
-CLAIMS_APPROVAL = re.compile(r"одобр(?:ен|ена|ено|ены|ил|ила|или|им|ит|ят)\b|выда(?:н|на|но|ны|л|ла|ли|дим|ст)\b", re.I)
-CLAIMS_REFUSAL = re.compile(r"отказ(?:ано|али|ал|ала)\b|отклон(?:ена|ено|ён|ил|ила|или)\b", re.I)
-SOFTENERS = re.compile(r"\b(?:не|нет|ни|пока|ещё|еще|если|когда|после|чтобы|может|могут|возможно|ли|можно|нельзя|без)\b", re.I)
+CLAIMS_APPROVAL = re.compile(
+    r"одобр(?:ен|ена|ено|ены|ил|ила|или|им|ит|ят)\b|выда(?:н|на|но|ны|л|ла|ли|дим|ст)\b|согласова(?:н|на|но|ны)\b"
+    r"|предоставл(?:ен|ена|ено|ены)\b|подписыва\w+\s+договор|перейти\s+к\s+подписани\w+", re.I)
+CLAIMS_REFUSAL = re.compile(
+    r"отказ(?:ано|али|ал|ала)\b|отклон(?:ена|ено|ён|ил|ила|или)\b|не\s+одобр\w+|не\s+(?:можем|могу|сможем)\s+выда\w+", re.I)
+# Смягчает утверждение только слово рядом с ним (два слова до или одно после, в пределах одной фразы):
+# «пока не одобрена», «одобрена ли». Отрицание в другой части предложения («Больше не ждите: заявка одобрена») не считается.
+SOFT_WORD = re.compile(r"^(?:не|нет|ни|пока|ещё|еще|если|когда|после|чтобы|может|могут|возможно|ли|можно|нельзя|без)$", re.I)
+CLAUSE_BREAK = re.compile(r"[:;,.!?—–()]")
 APPROVED_STATUSES = ("approved", "counter_offer", "signing", "issued")
 REFUSED_STATUSES = ("rejected",)
 
@@ -119,11 +125,19 @@ def contradicts_status(answer, status):
     if PROMISES.search(answer):
         return True
     for sentence in re.split(r"(?<=[.!?])\s+", answer):
-        if SOFTENERS.search(sentence):
-            continue
-        if status not in APPROVED_STATUSES and CLAIMS_APPROVAL.search(sentence):
+        if status not in APPROVED_STATUSES and asserts(sentence, CLAIMS_APPROVAL):
             return True
-        if status in APPROVED_STATUSES and CLAIMS_REFUSAL.search(sentence):
+        if status in APPROVED_STATUSES and asserts(sentence, CLAIMS_REFUSAL):
+            return True
+    return False
+
+
+def asserts(sentence, pattern):
+    """Утверждает ли предложение то, что ищет pattern: рядом нет слова, которое превращает это в отрицание или условие."""
+    for match in pattern.finditer(sentence):
+        before = CLAUSE_BREAK.split(sentence[:match.start()])[-1].split()[-2:]
+        after = CLAUSE_BREAK.split(sentence[match.end():])[0].split()[:1]
+        if not any(SOFT_WORD.match(word.strip("«»\"'")) for word in before + after):
             return True
     return False
 

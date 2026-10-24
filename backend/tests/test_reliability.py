@@ -11,7 +11,7 @@ from app.integrations import build_mock_integrations
 from app.main import create_app
 from app.models import Application, Consent, Evaluation, PipelineRun, PipelineStep, SourceResponse, now
 from app.statuses import PROCESSING
-from helpers import (CONSENT, GatePort, HookPort, MANAGER, as_persona, auth, create, with_ports, wait_for_status)
+from helpers import (CONSENT, GatePort, HookPort, MANAGER, as_persona, auth, create, payload, with_ports, wait_for_status)
 
 
 def rows(client, model, application_id=None):
@@ -244,3 +244,57 @@ def test_a_finished_run_is_never_reported_as_stopped(settings):
             session.commit()
         with Session(c.app.state.engine) as session:
             assert pipeline.failed(session, session.get(Application, application_id)) is True
+
+
+def test_stale_recovery_cannot_roll_back_an_application_that_was_issued_meanwhile(settings):
+    """Гонка из повторного аудита: recovery прочитал прерванную заявку, а другой экземпляр довёл её до выдачи."""
+    with TestClient(create_app(settings)) as c:
+        pipeline, engine = c.app.state.pipeline, c.app.state.engine
+        h = auth(c)
+        url = create(c, h, payload("ideal", amount="8000000.00"))
+        application_id = application_id_of(url)
+        with Session(engine) as session:  # прерванная заявка: статус «в обработке», запуск умер и аренда истекла
+            item = session.get(Application, application_id)
+            item.status = "enrichment"
+            session.add(Consent(application_id=application_id, owner_id=item.owner_id, kind="bki_request", text_version="t"))
+            session.add(PipelineRun(application_id=application_id, run_id="dead", owner="gone",
+                                    heartbeat_at=now() - timedelta(seconds=settings.pipeline_lease_seconds + 5)))
+            session.commit()
+        candidates = [application_id]  # так recovery увидел заявку при старте
+        assert c.post(url + "/retry", headers=h).json()["status"] == "approved"  # другой экземпляр успел повторить проверку
+        assert c.post(url + "/accept", headers=h).json()["status"] == "signing"
+        assert c.post(url + "/sign", headers=h, json={"code": "1234"}).json()["status"] == "issued"
+        with Session(engine) as session:  # и оставил устаревшую запись о запуске, как после падения
+            session.add(PipelineRun(application_id=application_id, run_id="stale", owner="gone",
+                                    heartbeat_at=now() - timedelta(seconds=settings.pipeline_lease_seconds + 5)))
+            session.commit()
+        for candidate in candidates:
+            pipeline._recover_one(candidate)  # продолжение recovery по устаревшему списку
+        shown = c.get(url, headers=h).json()
+        assert shown["status"] == "issued" and shown["next_action"] == "none"
+        assert "interrupted" not in [s["step"] for s in shown["steps"]]
+        assert rows(c, PipelineRun) == []  # устаревшая запись убрана, статус не тронут
+
+
+def test_recovery_still_returns_a_really_interrupted_application_to_retry(settings):
+    with TestClient(create_app(settings)) as c:
+        h = auth(c)
+        url = create(c, h)
+        application_id = application_id_of(url)
+        with Session(c.app.state.engine) as session:
+            item = session.get(Application, application_id)
+            item.status = "scoring"
+            session.add(PipelineRun(application_id=application_id, run_id="dead", owner="gone",
+                                    heartbeat_at=now() - timedelta(seconds=settings.pipeline_lease_seconds + 5)))
+            session.commit()
+        c.app.state.pipeline._recover_one(application_id)
+        shown = c.get(url, headers=h).json()
+        assert shown["status"] == "submitted" and shown["next_action"] == "retry_check"
+        assert shown["steps"][-1]["step"] == "interrupted"
+        with Session(c.app.state.engine) as session:  # живой запуск другого экземпляра recovery не трогает
+            item = session.get(Application, application_id)
+            item.status = "scoring"
+            session.add(PipelineRun(application_id=application_id, run_id="alive", owner="other", heartbeat_at=now()))
+            session.commit()
+        c.app.state.pipeline._recover_one(application_id)
+        assert c.get(url, headers=h).json()["status"] == "scoring"

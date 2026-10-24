@@ -97,6 +97,7 @@ class ApplicationOut(BaseModel):
     info_request: dict | None = None
     signing_code: str | None = None
     consent_required: bool = False
+    recalculation_required: bool = False
     steps: list[StepOut] = []
 
 

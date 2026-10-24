@@ -503,7 +503,7 @@
     "/applications/{application_id}/continue": {
       "post": {
         "summary": "Continue Application",
-        "description": "Продолжение старой заявки (до версии 0.5): согласие клиента, сбор снимка данных и пересчёт условий.",
+        "description": "Продолжение старой заявки: без согласия (до версии 0.5) нужно явное согласие клиента, с согласием, но с\nпредложением по прежним правилам, достаточно запроса: банк пересчитает условия на сохранённом снимке.",
         "operationId": "continue_application_applications__application_id__continue_post",
         "security": [
           {
@@ -1218,6 +1218,11 @@
             "title": "Consent Required",
             "default": false
           },
+          "recalculation_required": {
+            "type": "boolean",
+            "title": "Recalculation Required",
+            "default": false
+          },
           "steps": {
             "items": {
               "$ref": "#/components/schemas/StepOut"
@@ -1479,6 +1484,11 @@
           "consent_required": {
             "type": "boolean",
             "title": "Consent Required",
+            "default": false
+          },
+          "recalculation_required": {
+            "type": "boolean",
+            "title": "Recalculation Required",
             "default": false
           },
           "steps": {

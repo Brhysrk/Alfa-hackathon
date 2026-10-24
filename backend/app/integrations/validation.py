@@ -70,6 +70,9 @@ def check_source(name, model, ctx):
         st = model.statements
         if not ctx.as_of.year - STATEMENT_MAX_AGE_YEARS <= st.year <= ctx.as_of.year:
             problems.append(f"отчётность за {st.year} год не соответствует дате оценки")
+        if st.total_assets is not None and st.equity_ratio is not None and st.total_assets <= 0:
+            # Деление на нулевые активы не определено: любое число в коэффициенте было бы выдумкой, а не данными.
+            problems.append("коэффициент капитала задан при нулевых активах")
         if st.total_assets is not None and st.equity is not None:
             if st.equity_ratio is not None and st.total_assets > 0 and \
                     abs(st.equity_ratio - st.equity / st.total_assets) > EQUITY_RATIO_TOLERANCE:
@@ -91,13 +94,14 @@ def check_source(name, model, ctx):
             problems.append("число обязательств в сводке не совпадает с детализацией")
         if s.dpd90_count > s.dpd30_count:
             problems.append("просрочек от 90 дней больше, чем от 30 дней")
-        if model.obligations:
-            balance = sum(o.balance for o in model.obligations)
-            payment = sum(o.monthly_payment for o in model.obligations)
-            if not _close(s.total_balance, balance, BKI_SUMS_TOLERANCE):
-                problems.append("остаток в сводке не сходится с детализацией")
-            if not _close(s.monthly_payment, payment, BKI_SUMS_TOLERANCE):
-                problems.append("платёж в сводке не сходится с детализацией")
+        # Сверка идёт и при пустой детализации: сумма пустого списка равна нулю, поэтому «нет обязательств» при
+        # ненулевом остатке в сводке не может считаться чистой историей. На всех 30 012 компаниях таких ответов нет.
+        balance = sum(o.balance for o in model.obligations)
+        payment = sum(o.monthly_payment for o in model.obligations)
+        if not _close(s.total_balance, balance, BKI_SUMS_TOLERANCE):
+            problems.append("остаток в сводке не сходится с детализацией")
+        if not _close(s.monthly_payment, payment, BKI_SUMS_TOLERANCE):
+            problems.append("платёж в сводке не сходится с детализацией")
     return problems
 
 

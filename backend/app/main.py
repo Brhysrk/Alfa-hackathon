@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import sessionmaker, Session
+from . import migrations
 from .config import Settings
 from .models import Base, Application, Event, ApplicationInfo, Consent, Evaluation, SourceResponse, now
 from .schemas import (ApplicationCreate, ApplicationPatch, Login, LoginOut, ApplicationOut, AdditionalInfo, Sign, SubmitIn,
@@ -30,6 +31,9 @@ from .capacity import capacity
 from .pipeline.runner import Pipeline
 from .pipeline.snapshot import load_snapshot
 from .statuses import CONSENT_MAY_BE_MISSING, CONTINUABLE, NEXT_ACTION as NEXT, PROCESSING
+
+# Поля решения, которые видит только банк: клиентский ответ их не содержит.
+INTERNAL_DECISION_FIELDS = ("applicability", "audit")
 
 # Текст и версия согласия хранятся вместе с отметкой о согласии: по ним видно, на что клиент согласился.
 CONSENT_BKI = {"version": "bki-2026-10",
@@ -55,7 +59,7 @@ def create_app(settings=None, scorer=None, llm=None, integrations=None):
 
     @asynccontextmanager
     async def lifespan(app):
-        Base.metadata.create_all(engine)
+        migrations.upgrade(engine)  # недостающие таблицы и колонки до первого запроса
         pipeline.recover()
         yield
         pipeline.close()
@@ -102,9 +106,28 @@ def create_app(settings=None, scorer=None, llm=None, integrations=None):
     def utc(value):
         return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
 
-    def view(session, item):
+    def public_decision(decision):
+        """Решение для клиента: без внутренних полей аудита (применимость модели, основание исключения сотрудника).
+
+        Клиентский вид строится из явного списка исключений, а банковская карточка получает решение целиком
+        (`internal=True`): новое поле решения не должно само оказываться у клиента.
+        """
+        if not decision:
+            return decision
+        return {key: value for key, value in decision.items() if key not in INTERNAL_DECISION_FIELDS}
+
+    def needs_recalculation(session, item):
+        """Предложение выдано по правилам прежней версии (в признаках нет денежного потока): его нужно пересчитать."""
+        if item.status not in ("approved", "counter_offer"):
+            return False
+        evaluation = latest(session, item)
+        return evaluation is not None and "net_monthly_cashflow" not in evaluation.features
+
+    def view(session, item, internal=False):
         evaluation = latest(session, item)
         decision = evaluation.decision if evaluation else None
+        if not internal:
+            decision = public_decision(decision)
         next_action = "retry_check" if pipeline.failed(session, item) else NEXT[item.status]
         steps = [{"step": s.step, "status": s.status, "text": s.summary["text"],
                   "started_at": utc(s.started_at), "finished_at": utc(s.finished_at)}
@@ -117,7 +140,7 @@ def create_app(settings=None, scorer=None, llm=None, integrations=None):
                 "decision": decision, "next_action": next_action,
                 "info_request": decision.get("info_request") if decision and item.status == "info_requested" else None,
                 "signing_code": "1234" if item.status == "signing" else None, "steps": steps,
-                "consent_required": consent_required,
+                "consent_required": consent_required, "recalculation_required": needs_recalculation(session, item),
                 "events": [{"status": event.status, "created_at": utc(event.created_at)} for event in item.events]}
 
     def crm_profile(login):
@@ -182,12 +205,16 @@ def create_app(settings=None, scorer=None, llm=None, integrations=None):
             return {"login": username, "role": role, "company": None, "last_request": None, "consents": {}}
         profile = crm_profile(username)
         last = profile.last_request
+        try:
+            last_product = catalog.get(last.product_id)["id"] if last is not None else None
+        except (KeyError, ValueError):
+            last_product = None  # продукт снят с каталога: подсказки «как в прошлый раз» нет, кабинет открывается
         return {"login": username, "role": role, "consents": {"bki_request": CONSENT_BKI},
                 "company": {"client_id": profile.client_id, **profile.company.model_dump(),
                             "representative": profile.representative.model_dump()},
-                "last_request": None if last is None else {"product_id": catalog.get(last.product_id)["id"],
-                                                           "amount": f"{last.amount:.2f}", "term_months": last.term_months,
-                                                           "purpose": last.purpose}}
+                "last_request": None if last_product is None else {"product_id": last_product,
+                                                                   "amount": f"{last.amount:.2f}", "term_months": last.term_months,
+                                                                   "purpose": last.purpose}}
 
     @app.get("/me/offers", response_model=list[OfferOut])
     def my_offers(owner_id: str = Depends(owner), session: Session = Depends(db)):
@@ -303,11 +330,12 @@ def create_app(settings=None, scorer=None, llm=None, integrations=None):
 
     @app.post("/applications/{application_id}/continue", response_model=ApplicationOut)
     def continue_application(application_id: str, data: SubmitIn, owner_id: str = Depends(owner), session: Session = Depends(db)):
-        """Продолжение старой заявки (до версии 0.5): согласие клиента, сбор снимка данных и пересчёт условий."""
+        """Продолжение старой заявки: без согласия (до версии 0.5) нужно явное согласие клиента, с согласием, но с
+        предложением по прежним правилам, достаточно запроса: банк пересчитает условия на сохранённом снимке."""
         item = get_application(session, application_id, owner_id, lock=True)
-        if item.status not in CONTINUABLE or has_consent(session, item.id):
-            raise HTTPException(409, "Продолжение не требуется: у заявки уже есть согласие или она в другом статусе")
-        ensure_consent(session, item, owner_id, data.consent_bki)
+        if item.status not in CONTINUABLE or (has_consent(session, item.id) and not needs_recalculation(session, item)):
+            raise HTTPException(409, "Продолжение не требуется: условия актуальны или заявка в другом статусе")
+        ensure_consent(session, item, owner_id, data.consent_bki)  # согласие есть: ничего не требуется, нет: нужно явное
         item.status = "submitted"
         item.events.append(Event(status="submitted"))
         return start(session, item)
@@ -352,7 +380,9 @@ def create_app(settings=None, scorer=None, llm=None, integrations=None):
 
     @app.post("/applications/{application_id}/decline", response_model=ApplicationOut)
     def decline(application_id: str, owner_id: str = Depends(owner), session: Session = Depends(db)):
-        return transition(session, get_application(session, application_id, owner_id, lock=True), "cancelled", {"approved", "counter_offer"})
+        # Отказаться можно и после принятия, до подписания: принятое предложение занимает лимит клиента, а отмена его освобождает.
+        return transition(session, get_application(session, application_id, owner_id, lock=True), "cancelled",
+                          {"approved", "counter_offer", "signing"})
 
     @app.post("/applications/{application_id}/sign", response_model=ApplicationOut)
     def sign(application_id: str, data: Sign, owner_id: str = Depends(owner), session: Session = Depends(db)):

@@ -56,12 +56,26 @@ def break_equity_ratio(data):
     return data
 
 
+def empty_bki_details(data):
+    data["obligations"] = []
+    data["summary"]["obligations"] = 0  # детализация и счётчик пусты, а остаток и платёж в сводке остались
+    return data
+
+
+def zero_balance_sheet(data):
+    st = data["statements"]
+    st.update(total_assets=0.0, equity=0.0, liabilities=0.0, equity_ratio=999.0)
+    return data
+
+
 CASES = [
     ("egrul", lambda d: {**d, "inn": "7707083893"}, "invalid", "другому ИНН"),
     ("fns", lambda d: {**d, "inn": "7707083893"}, "invalid", "другому ИНН"),
     ("bki", lambda d: {**d, "consent_id": "someone-elses-consent"}, "invalid", "другому согласию"),
     ("bki", set_bki_payment, "error", None),  # отрицательный платёж отсекает контракт: он не улучшает решение
     ("fns", break_equity_ratio, "invalid", "коэффициент капитала"),
+    ("bki", empty_bki_details, "invalid", "остаток в сводке не сходится"),
+    ("fns", zero_balance_sheet, "invalid", "нулевых активах"),
     ("abs_turnover", shift_year, "invalid", "12 последовательных месяцев"),
     ("abs_turnover", lambda d: {**d, "months": []}, "invalid", "12 последовательных месяцев"),
     ("abs_turnover", lambda d: {**d, "months": d["months"][:11]}, "invalid", "12 последовательных месяцев"),

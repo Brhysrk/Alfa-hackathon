@@ -292,3 +292,113 @@ def test_legacy_info_request_needs_the_consent_in_the_answer(settings):
         assert c.post(url + "/info", headers=h, json=answer).status_code == 422
         done = c.post(url + "/info", headers=h, json={**answer, "consent_bki": True}).json()
         assert done["status"] != "info_requested" and done["consent_required"] is False
+
+
+def test_cancelling_before_signing_releases_the_reserved_limit(settings):
+    """Принятое, но неподписанное предложение занимает лимит; отказ до подписания его освобождает."""
+    with TestClient(create_app(settings)) as c:
+        h = auth(c)
+        urls = []
+        for _ in range(8):
+            url, item = submit(c, h, payload("ideal", amount="2000000.00"))
+            assert item["status"] == "approved"
+            urls.append(url)
+        accepted = []
+        for url in urls:
+            response = c.post(url + "/accept", headers=h)
+            if response.status_code != 200:
+                break
+            accepted.append(url)
+        assert accepted and response.status_code == 409  # лимит исчерпан принятыми предложениями
+        released = c.post(accepted[-1] + "/decline", headers=h)
+        assert released.status_code == 200 and released.json()["status"] == "cancelled"
+        assert c.post(accepted[-1] + "/decline", headers=h).json()["status"] == "cancelled"  # повтор безопасен
+        assert c.post(accepted[-1] + "/accept", headers=h).status_code == 409  # отменённое не принять
+        assert c.post(urls[len(accepted)] + "/accept", headers=h).status_code == 200  # освобождённый лимит доступен другому
+
+
+def test_parallel_accepts_on_sqlite_do_not_exceed_the_borrower_limit(settings):
+    """Проверка лимита и принятие идут одной критической секцией и на SQLite (BEGIN IMMEDIATE), не только на PostgreSQL."""
+    from concurrent.futures import ThreadPoolExecutor
+    with TestClient(create_app(settings)) as c:
+        h = auth(c)
+        urls = [submit(c, h, payload("ideal", amount="2000000.00"))[0] for _ in range(8)]
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            statuses = list(pool.map(lambda url: c.post(url + "/accept", headers=h).status_code, urls))
+        assert statuses.count(200) >= 1 and set(statuses) <= {200, 409}
+        signing = [u for u in urls if c.get(u, headers=h).json()["status"] == "signing"]
+        assert len(signing) == statuses.count(200)
+        first = evaluation_of(c, urls[0].rsplit("/", 1)[-1]).features
+        payments = sum(Decimal(c.get(u, headers=h).json()["decision"]["monthly_payment"]) for u in signing)
+        total = Decimal(str(first["bki_monthly_payment"])) + payments
+        # покрытие потоком принятыми кредитами вместе с БКИ не ниже политики, как у последовательных принятий
+        assert Decimal(str(first["net_monthly_cashflow"])) / total >= Decimal("1.2") - Decimal("1e-9")
+        sequential = len(signing)
+    with TestClient(create_app(settings.__class__(settings.database_url.replace("test.db", "seq.db"), settings.secret_key,
+                                                  settings.demo_password))) as c:
+        h = auth(c)
+        urls = [submit(c, h, payload("ideal", amount="2000000.00"))[0] for _ in range(8)]
+        assert [c.post(u + "/accept", headers=h).status_code for u in urls].count(200) == sequential
+
+
+# --- приватность, пересчёт старых предложений, исторические данные ---
+
+def test_internal_exception_basis_is_not_visible_to_the_client(settings):
+    """Повторный аудит: основание исключения сотрудника есть в аудите и банковской карточке, но не в клиентском API."""
+    with TestClient(flagged(settings, "egrul", mass_address)) as c:
+        url, item, h = review_case(c)
+        bank = auth(c, MANAGER)
+        reason = "ВНУТРЕННИЙ-МАРКЕР адрес подтверждён договором аренды и выпиской из ЕГРН"
+        done = c.post("/bank" + url + "/decision", headers=bank,
+                      json={**REVIEW, "population_exception": reason, "comment": "ВНУТРЕННИЙ-КОММЕНТАРИЙ"})
+        assert done.status_code == 200
+        assert done.json()["decision"]["applicability"]["exception_basis"] == reason  # банку видно
+        assert evaluation_of(c, item["id"]).decision["audit"]["policy_sha256"]  # хеши политики и модели закреплены и у ручного решения
+        for response in (c.get(url, headers=h), c.get("/applications", headers=h), c.post(url + "/accept", headers=h),
+                         c.post(url + "/sign", headers=h, json={"code": "1234"}), c.get(url, headers=h)):
+            assert response.status_code == 200, response.text
+            text = response.text
+            assert "ВНУТРЕННИЙ" not in text and "exception_basis" not in text and "applicability" not in text and "audit" not in text
+
+
+def test_consented_offer_of_the_previous_version_can_be_recalculated(settings):
+    """Согласие у заявки есть, а предложение выдано без оценки потока: отдельный путь пересчёта без нового согласия."""
+    with TestClient(create_app(settings)) as c:
+        url, item, h = as_persona(c, "ideal", amount="8000000.00")
+        with Session(c.app.state.engine) as session:  # предложение предыдущей версии: согласие и снимок есть, потока в признаках нет
+            evaluation = session.scalars(select(Evaluation).where(Evaluation.application_id == item["id"])).first()
+            evaluation.features = {k: v for k, v in evaluation.features.items()
+                                   if k not in ("net_monthly_cashflow", "turnover_to_revenue", "internal_monthly_payment")}
+            session.commit()
+        stale = c.get(url, headers=h).json()
+        assert stale["consent_required"] is False and stale["recalculation_required"] is True
+        assert c.post(url + "/accept", headers=h).status_code == 409
+        done = c.post(url + "/continue", headers=h, json={}).json()  # нового согласия не нужно
+        assert done["status"] == "approved" and done["recalculation_required"] is False
+        assert c.post(url + "/continue", headers=h, json={}).status_code == 409  # теперь условия актуальны
+        with Session(c.app.state.engine) as session:
+            assert len(session.scalars(select(Consent).where(Consent.application_id == item["id"])).all()) == 1  # согласие не дублируется
+        assert c.post(url + "/accept", headers=h).json()["status"] == "signing"
+
+
+def test_retired_product_in_the_crm_profile_does_not_break_the_cabinet(settings):
+    def retire(data):
+        data["last_request"] = {"product_id": "RETIRED", "amount": 1000000.0, "term_months": 12, "purpose": "x"}
+        return data
+    port = TamperPort(build_mock_integrations(settings).crm, retire)
+    with TestClient(create_app(settings, integrations=with_ports(settings, crm=port))) as c:
+        me = c.get("/me", headers=auth(c))
+        assert me.status_code == 200 and me.json()["last_request"] is None and me.json()["company"]["inn"]
+
+
+def test_legacy_scored_application_can_be_submitted_for_recalculation(settings):
+    with TestClient(create_app(settings)) as c:
+        h = auth(c)
+        url = create(c, h, payload("ideal", amount="8000000.00"))
+        with Session(c.app.state.engine) as session:  # заявка прежней версии: оценена, но без сохранённой Evaluation
+            session.get(Application, url.rsplit("/", 1)[-1]).status = "scored"
+            session.commit()
+        shown = c.get(url, headers=h).json()
+        assert shown["next_action"] == "submit"
+        assert c.post(url + "/submit", headers=h, json={}).status_code == 422
+        assert c.post(url + "/submit", headers=h, json=CONSENT).json()["status"] == "approved"

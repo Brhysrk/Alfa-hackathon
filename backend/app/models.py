@@ -114,6 +114,13 @@ class Consent(Base):
     given_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class SchemaMigration(Base):
+    """Какие шаги схемной миграции (migrations.py) применены к этой базе."""
+    __tablename__ = "schema_migrations"
+    version: Mapped[str] = mapped_column(String(40), primary_key=True)
+    applied_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class PipelineRun(Base):
     """Кто сейчас ведёт заявку по конвейеру. Запись есть только у активного запуска.
 

@@ -162,3 +162,21 @@ def test_llm_client_parses_response_and_wraps_errors(monkeypatch):
     with pytest.raises(LLMUnavailable):
         client.chat([])
     assert not LLMClient("", "", "", 5).enabled
+
+
+def test_claims_that_contradict_the_status_fall_back_even_with_a_negation_elsewhere(settings):
+    """Повторный аудит: отрицание в другой части предложения и синонимы не должны пропускать неверный статус."""
+    wrong_for_rejected = ("Больше не ждите: ваша заявка одобрена.", "Кредит согласован, можете подписывать договор.",
+                          "Вы можете перейти к подписанию.", "Ваш кредит уже выдан.")
+    for reply in wrong_for_rejected:
+        with TestClient(create_app(settings, llm=FakeLLM(reply))) as c:
+            url, item, h = as_persona(c, "delinquent")
+            assert item["status"] == "rejected"
+            assert ask(c, h, url, "Что с заявкой?")["source"] == "fallback", reply
+    for reply in ("Заявка пока не одобрена, причины указаны выше.", "Одобрена ли заявка, зависит от проверки сотрудника."):
+        with TestClient(create_app(settings, llm=FakeLLM(reply))) as c:
+            url, _, h = as_persona(c, "delinquent")
+            assert ask(c, h, url, "Что с заявкой?")["source"] == "llm", reply
+    with TestClient(create_app(settings, llm=FakeLLM("Банк не одобрил вашу заявку."))) as c:
+        url, item, h = as_persona(c, "ideal", amount="8000000.00")
+        assert item["status"] == "approved" and ask(c, h, url, "Что с заявкой?")["source"] == "fallback"

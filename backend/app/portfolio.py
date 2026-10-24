@@ -11,16 +11,29 @@
 import hashlib
 from decimal import Decimal
 from sqlalchemy import select, text
+from sqlalchemy.exc import OperationalError
 from .models import Application, Evaluation
 
 COMMITTED = ("signing", "issued")
 
 
 def lock_borrower(session, inn):
-    """Сериализует решения по одному заёмщику (PostgreSQL); SQLite и так пишет по одному."""
-    if session.get_bind().dialect.name == "postgresql":
+    """Сериализует решения по одному заёмщику: проверка лимита и запись принятия идут одной критической секцией.
+
+    PostgreSQL: advisory-блокировка по ИНН до конца транзакции. SQLite: `BEGIN IMMEDIATE` занимает запись на всю базу
+    до коммита, поэтому второй писатель ждёт (до таймаута драйвера) и перечитывает уже принятые кредиты. Вызывать нужно
+    до первой записи в сессии: внутри открытой записывающей транзакции SQLite её не повторит (это не ошибка, но тогда
+    защита зависит от вызывающего).
+    """
+    dialect = session.get_bind().dialect.name
+    if dialect == "postgresql":
         key = int(hashlib.sha256(inn.encode()).hexdigest()[:15], 16)
         session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": key})
+    elif dialect == "sqlite":
+        try:
+            session.execute(text("BEGIN IMMEDIATE"))
+        except OperationalError:  # уже внутри записывающей транзакции: блокировка записи у неё и так есть
+            pass
 
 
 def internal_monthly_payment(session, inn, exclude_id=None):

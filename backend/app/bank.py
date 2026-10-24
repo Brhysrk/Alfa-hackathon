@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from .catalog import money
 from .integrations import SOURCES
 from .models import (Application, ApplicationInfo, BankReview, Consent, Evaluation, Event, PipelineStep, SourceResponse, now)
+from .offers import business_age_months
 from .portfolio import internal_monthly_payment, lock_borrower
 from .pipeline.snapshot import attempts_by_source, invalidate, load_snapshot
 from .schemas import BankApplicationOut, BankDecision, BankQueueItem
@@ -20,7 +21,7 @@ STEPS = {"approved": "Примите условия, чтобы перейти �
          "rejected": "Посмотрите причины решения и условия других продуктов"}
 
 
-def company_card(inn, snapshot):
+def company_card(inn, snapshot, on_date):
     """Сведения о компании для карточки сотрудника: из снимка заявки, а не из живых источников."""
     crm = snapshot.get("crm") if snapshot.has("crm") else None
     client = {"name": crm.company.name if crm else None, "inn": inn,
@@ -28,7 +29,9 @@ def company_card(inn, snapshot):
     enrichment = {}
     if snapshot.has("egrul"):
         e = snapshot.get("egrul")
+        # возраст считается так же, как в признаках скоринга и правилах: на дату оценки, дни / 365,25 * 12
         enrichment["egrul"] = {"status": e.status.text, "registered_at": e.registered_at, "okved": e.okved_main,
+                               "business_age_months": round(business_age_months(e.registered_at, on_date), 1),
                                "region": e.address.region, "liquidation": e.liquidation_in_progress}
     if snapshot.has("fns"):
         f = snapshot.get("fns")
@@ -58,7 +61,7 @@ def install_bank_routes(app, *, db, employee, catalog, pipeline, decisions, scor
         steps = [{"step": s.step, "status": s.status, "text": s.summary["text"], "details": s.details,
                   "started_at": utc(s.started_at), "finished_at": utc(s.finished_at)}
                  for s in pipeline.last_run(session, item.id)]
-        return {**view(session, item), "updated_at": updated_at(item), **company_card(item.inn, load_snapshot(session, item.id)),
+        return {**view(session, item, internal=True), "updated_at": updated_at(item), **company_card(item.inn, load_snapshot(session, item.id), pipeline.as_of.isoformat()),
                 "steps": steps, "sources": [{**s, "attempts": [{**a, "requested_at": utc(a["requested_at"])} for a in s["attempts"]]}
                                             for s in attempts_by_source(session, item.id)],
                 "consents": [{"kind": c.kind, "text_version": c.text_version, "given_at": utc(c.given_at)} for c in consents],
@@ -130,7 +133,9 @@ def install_bank_routes(app, *, db, employee, catalog, pipeline, decisions, scor
                     "next_steps": data.next_steps or STEPS[data.outcome],
                     "policy_version": decisions.policy["version"], "policy_status": decisions.policy["status"],
                     "manual_policy_version": decisions.policy["manual_review_version"],
-                    "applicability": decisions.applicability(previous.features)}
+                    "applicability": decisions.applicability(previous.features),
+                    # какой файл политики и какая модель действовали в момент ручного решения (как у автоматического)
+                    "audit": {"policy_sha256": decisions.policy_sha256, "model_sha256": getattr(scoring, "model_sha256", None)}}
         features, result = previous.features, previous.result
         saved_info = session.get(ApplicationInfo, item.id)
         info = saved_info.data if saved_info else {}
