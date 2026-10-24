@@ -1,5 +1,9 @@
+import hashlib
 import hmac
+import logging
 import time
+from datetime import date
+from decimal import Decimal
 from contextlib import asynccontextmanager
 from datetime import timezone
 from fastapi import FastAPI, Depends, HTTPException, Query
@@ -18,15 +22,14 @@ from .catalog import Catalog
 from .decisions import DecisionEngine
 from .assistant import Assistant, LLMClient, build_facts, name_token, read_company_names
 from .integrations import SourceError, SourceNotFound, build_mock_integrations
-from .integrations.contracts import CrmProfile
+from .integrations.contracts import AbsTurnoverResponse, CrmProfile
+from .integrations.validation import Context, check_source
 from .offers import preapproved
-from .pipeline.runner import PROCESSING, Pipeline
+from .portfolio import internal_monthly_payment, lock_borrower
+from .capacity import capacity
+from .pipeline.runner import Pipeline
 from .pipeline.snapshot import load_snapshot
-
-NEXT = {"draft": "submit", "scored": "submit", "submitted": "wait_check", "checking": "wait_check",
-        "enrichment": "wait_check", "scoring": "wait_check", "approved": "accept_or_decline",
-        "counter_offer": "accept_or_decline", "info_requested": "provide_info", "manual_review": "wait_review",
-        "signing": "sign", "issued": "none", "rejected": "none", "cancelled": "none"}
+from .statuses import CONSENT_MAY_BE_MISSING, CONTINUABLE, NEXT_ACTION as NEXT, PROCESSING
 
 # Текст и версия согласия хранятся вместе с отметкой о согласии: по ним видно, на что клиент согласился.
 CONSENT_BKI = {"version": "bki-2026-10",
@@ -48,6 +51,7 @@ def create_app(settings=None, scorer=None, llm=None, integrations=None):
     sessions = sessionmaker(engine, expire_on_commit=False)
     pipeline = Pipeline(sessions=sessions, integrations=integrations, scoring=scoring, decisions=decisions,
                         catalog=catalog, settings=settings)
+    as_of = date.fromisoformat(settings.demo_date)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -105,6 +109,7 @@ def create_app(settings=None, scorer=None, llm=None, integrations=None):
         steps = [{"step": s.step, "status": s.status, "text": s.summary["text"],
                   "started_at": utc(s.started_at), "finished_at": utc(s.finished_at)}
                  for s in pipeline.last_run(session, item.id)]
+        consent_required = item.status in CONSENT_MAY_BE_MISSING and not has_consent(session, item.id)
         return {"id": item.id, "owner_id": item.owner_id, "inn": item.inn,
                 "product_id": catalog.get(item.product_id)["id"], "amount": str(item.amount),
                 "term_months": item.term_months, "purpose": item.purpose, "status": item.status,
@@ -112,16 +117,22 @@ def create_app(settings=None, scorer=None, llm=None, integrations=None):
                 "decision": decision, "next_action": next_action,
                 "info_request": decision.get("info_request") if decision and item.status == "info_requested" else None,
                 "signing_code": "1234" if item.status == "signing" else None, "steps": steps,
+                "consent_required": consent_required,
                 "events": [{"status": event.status, "created_at": utc(event.created_at)} for event in item.events]}
 
     def crm_profile(login):
         """Компания клиента по его входу. Реквизиты берутся из клиентского досье банка, а не из формы."""
         try:
-            return CrmProfile.model_validate(integrations.crm.fetch(login))
+            profile = CrmProfile.model_validate(integrations.crm.fetch(login))
         except SourceNotFound as exc:
             raise HTTPException(403, "Для вашей учётной записи нет компании в клиентском досье") from exc
-        except SourceError as exc:
+        except (SourceError, ValueError) as exc:  # ValueError: ответ досье не соответствует контракту
+            logging.getLogger(__name__).warning("CRM profile unavailable for %s: %s", login, exc)
             raise HTTPException(503, "Клиентское досье временно недоступно") from exc
+        problems = check_source("crm", profile, Context(owner=login, inn=profile.company.inn, consent_id=None, as_of=as_of))
+        if problems:
+            raise HTTPException(503, "Клиентское досье не прошло проверку: " + "; ".join(problems))
+        return profile
 
     def validate_terms(values):
         try:
@@ -129,12 +140,26 @@ def create_app(settings=None, scorer=None, llm=None, integrations=None):
         except (KeyError, ValueError) as exc:
             raise HTTPException(422, str(exc)) from exc
 
+    def has_consent(session, application_id):
+        return session.scalar(select(Consent.id).where(Consent.application_id == application_id,
+                                                       Consent.kind == "bki_request").limit(1)) is not None
+
+    def ensure_consent(session, item, owner_id, given):
+        """Согласие на запрос в БКИ. Старой заявке без него продолжение возможно только с явным согласием клиента."""
+        if has_consent(session, item.id):
+            return
+        if given is not True:
+            raise HTTPException(422, "Для продолжения нужно согласие на запрос в бюро кредитных историй")
+        session.add(Consent(application_id=item.id, owner_id=owner_id, kind="bki_request",
+                            text_version=CONSENT_BKI["version"], text=CONSENT_BKI["text"],
+                            text_sha256=hashlib.sha256(CONSENT_BKI["text"].encode()).hexdigest()))
+
     def start(session, item):
-        """Фиксирует переход в обработку и запускает конвейер; возвращает актуальное представление заявки."""
-        reserved = pipeline.begin(item.id)
+        """Фиксирует переход в обработку, захватывает запуск и стартует конвейер; возвращает актуальное состояние."""
+        run_id = pipeline.claim(session, item.id)
         session.commit()
-        if reserved:
-            pipeline.launch(item.id)
+        if run_id:
+            pipeline.launch(item.id, run_id)
         session.expire_all()
         return view(session, item)
 
@@ -165,14 +190,19 @@ def create_app(settings=None, scorer=None, llm=None, integrations=None):
                                                            "purpose": last.purpose}}
 
     @app.get("/me/offers", response_model=list[OfferOut])
-    def my_offers(owner_id: str = Depends(owner)):
+    def my_offers(owner_id: str = Depends(owner), session: Session = Depends(db)):
         profile = crm_profile(owner_id)
         try:
-            turnover = integrations.abs_turnover.fetch(profile.company.inn)
-        except SourceError as exc:
+            turnover = AbsTurnoverResponse.model_validate(integrations.abs_turnover.fetch(profile.company.inn))
+        except (SourceError, ValueError) as exc:
+            logging.getLogger(__name__).warning("Turnover unavailable for %s: %s", owner_id, exc)
             raise HTTPException(503, "Обороты по счёту временно недоступны") from exc
-        return preapproved(list(catalog.products.values()), catalog, profile.company.registered_at, turnover,
-                           decisions.policy["pti_cap"], settings.demo_date)
+        problems = check_source("abs_turnover", turnover,
+                                Context(owner=owner_id, inn=profile.company.inn, consent_id=None, as_of=as_of))
+        if problems:
+            raise HTTPException(503, "Обороты по счёту не прошли проверку: " + "; ".join(problems))
+        return preapproved(list(catalog.products.values()), catalog, profile.company.registered_at, turnover.model_dump(),
+                           decisions.policy, settings.demo_date, internal_monthly_payment(session, profile.company.inn))
 
     @app.get("/products")
     def products():
@@ -233,7 +263,7 @@ def create_app(settings=None, scorer=None, llm=None, integrations=None):
             if data is None or not data.consent_bki:
                 raise HTTPException(422, "Для отправки заявки нужно согласие на запрос в бюро кредитных историй")
             validate_terms({k: getattr(item, k) for k in ("product_id", "amount", "term_months")})
-            session.add(Consent(application_id=item.id, owner_id=owner_id, kind="bki_request", text_version=CONSENT_BKI["version"]))
+            ensure_consent(session, item, owner_id, True)
             item.status = "submitted"
             item.events.append(Event(status="submitted"))
             return start(session, item)
@@ -242,9 +272,10 @@ def create_app(settings=None, scorer=None, llm=None, integrations=None):
         raise HTTPException(409, "Invalid transition")
 
     @app.post("/applications/{application_id}/retry", response_model=ApplicationOut)
-    def retry(application_id: str, owner_id: str = Depends(owner), session: Session = Depends(db)):
+    def retry(application_id: str, data: SubmitIn | None = None, owner_id: str = Depends(owner), session: Session = Depends(db)):
         item = get_application(session, application_id, owner_id, lock=True)
         if pipeline.failed(session, item):
+            ensure_consent(session, item, owner_id, data.consent_bki if data else None)
             return start(session, item)
         if latest(session, item) is not None or item.status in PROCESSING:
             return view(session, item)
@@ -257,8 +288,10 @@ def create_app(settings=None, scorer=None, llm=None, integrations=None):
             raise HTTPException(409, "Information was not requested")
         required = {f["key"] for f in latest(session, item).decision["info_request"]["fields"]}
         changes = data.model_dump(exclude_unset=True, mode="json")
+        consent = changes.pop("consent_bki", None)
         if set(changes) != required or any(v is None or v is False for v in changes.values()):
             raise HTTPException(422, "Provide exactly the requested fields; document flags must be true")
+        ensure_consent(session, item, owner_id, consent)
         saved = session.get(ApplicationInfo, item.id)
         if saved is None:
             saved = ApplicationInfo(application_id=item.id, data={})
@@ -267,6 +300,33 @@ def create_app(settings=None, scorer=None, llm=None, integrations=None):
         item.status = "submitted"
         item.events.append(Event(status="submitted"))
         return start(session, item)
+
+    @app.post("/applications/{application_id}/continue", response_model=ApplicationOut)
+    def continue_application(application_id: str, data: SubmitIn, owner_id: str = Depends(owner), session: Session = Depends(db)):
+        """Продолжение старой заявки (до версии 0.5): согласие клиента, сбор снимка данных и пересчёт условий."""
+        item = get_application(session, application_id, owner_id, lock=True)
+        if item.status not in CONTINUABLE or has_consent(session, item.id):
+            raise HTTPException(409, "Продолжение не требуется: у заявки уже есть согласие или она в другом статусе")
+        ensure_consent(session, item, owner_id, data.consent_bki)
+        item.status = "submitted"
+        item.events.append(Event(status="submitted"))
+        return start(session, item)
+
+    def capacity_problem(session, item):
+        """Условия принимаются только если платёж всё ещё помещается в лимит клиента с учётом принятых и выданных кредитов."""
+        evaluation = latest(session, item)
+        features, decision = evaluation.features, evaluation.decision
+        if "net_monthly_cashflow" not in features:
+            return ("Условия выданы по правилам прежней версии. Продолжите заявку: нужно согласие на запрос кредитной "
+                    "истории и пересчёт условий, либо подайте новую заявку с теми же параметрами")
+        scored = Decimal(str(features.get("internal_monthly_payment", 0)))
+        current = internal_monthly_payment(session, item.inn, item.id)
+        others = Decimal(str(features["bki_monthly_payment"])) - scored + current
+        cap = capacity(decisions.policy, {**features, "bki_monthly_payment": others})
+        if Decimal(str(decision["monthly_payment"])) > cap["available"]:
+            return ("Лимит клиента изменился: по другим принятым и выданным кредитам этот платёж уже не помещается. "
+                    "Подайте новую заявку на меньшую сумму или срок")
+        return None
 
     def transition(session, item, target, allowed):
         if item.status == target:
@@ -283,6 +343,11 @@ def create_app(settings=None, scorer=None, llm=None, integrations=None):
         item = get_application(session, application_id, owner_id, lock=True)
         if item.status == "issued":
             return view(session, item)
+        if item.status in ("approved", "counter_offer"):
+            lock_borrower(session, item.inn)  # решения по одному заёмщику идут по очереди
+            problem = capacity_problem(session, item)
+            if problem:
+                raise HTTPException(409, problem)
         return transition(session, item, "signing", {"approved", "counter_offer"})
 
     @app.post("/applications/{application_id}/decline", response_model=ApplicationOut)
@@ -314,7 +379,7 @@ def create_app(settings=None, scorer=None, llm=None, integrations=None):
             snapshot = load_snapshot(session, item.id)
             name = snapshot.get("crm").company.name if snapshot.has("crm") else None
             facts = build_facts(view(session, item), product, name, evaluation.features if evaluation else None,
-                                catalog.rate(product["id"]), decisions.policy["pti_cap"])
+                                catalog.rate(product["id"]), decisions.policy)
             status, inn = item.status, item.inn
         return assistant.reply(facts, status, [m.model_dump() for m in data.messages], inn)
 

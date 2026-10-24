@@ -24,6 +24,8 @@ class Settings:
     pipeline_mode: str = "sync"
     pipeline_attempts: int = 2
     pipeline_backoff_ms: int = 0
+    pipeline_lease_seconds: int = 120
+    pipeline_stage_timeout: float = 30.0
     mock_latency_ms: int = 0
     mock_scenarios_path: str = ""
 
@@ -51,5 +53,7 @@ class Settings:
                    pipeline_mode=mode,
                    pipeline_attempts=int(os.environ.get("PIPELINE_ATTEMPTS") or cls.pipeline_attempts),
                    pipeline_backoff_ms=int(os.environ.get("PIPELINE_BACKOFF_MS") or cls.pipeline_backoff_ms),
+                   pipeline_lease_seconds=int(os.environ.get("PIPELINE_LEASE_SECONDS") or cls.pipeline_lease_seconds),
+                   pipeline_stage_timeout=float(os.environ.get("PIPELINE_STAGE_TIMEOUT") or cls.pipeline_stage_timeout),
                    mock_latency_ms=int(os.environ.get("MOCK_LATENCY_MS") or cls.mock_latency_ms),
                    mock_scenarios_path=os.environ.get("MOCK_SCENARIOS_PATH", cls.mock_scenarios_path))

@@ -1,28 +1,35 @@
 """Предварительный лимит по оборотам: «вам доступно до X ₽» ещё до заявки.
 
-Считается только по оборотам счёта в банке и политике нагрузки. Реестры и БКИ не запрашиваются
-(у клиента ещё нет согласия), поэтому цифра ориентировочная, а решение банк принимает по заявке.
+Считается только по оборотам счёта в банке, собственным обязательствам клиента перед банком и политике
+(нагрузка и покрытие потоком, см. capacity.py). Реестры и БКИ не запрашиваются (у клиента ещё нет согласия),
+поэтому цифра ориентировочная, а решение банк принимает по заявке.
 """
+from datetime import date
 from decimal import Decimal
+from .capacity import capacity
 from .catalog import annuity, money
 
-BASIS = "Ориентировочно, по оборотам за 12 месяцев: без проверки в реестрах и бюро кредитных историй"
+BASIS = ("Ориентировочно, по оборотам и денежному потоку счёта за 12 месяцев: "
+         "без проверки в реестрах и бюро кредитных историй")
 REFERENCE_TERM = 24
 
 
-def months_between(start, end):
-    (y1, m1), (y2, m2) = (int(start[:4]), int(start[5:7])), (int(end[:4]), int(end[5:7]))
-    return (y2 - y1) * 12 + m2 - m1
+def business_age_months(registered_at, on_date):
+    """Возраст бизнеса в месяцах так же, как его считают признаки скоринга и правила: дни / 365,25 * 12."""
+    return (date.fromisoformat(on_date) - date.fromisoformat(registered_at)).days / 365.25 * 12
 
 
 def reference_term(product):
     return min(max(REFERENCE_TERM, product["min_term_months"]), product["max_term_months"])
 
 
-def preapproved(products, catalog, registered_at, turnover, pti_cap, on_date):
+def preapproved(products, catalog, registered_at, turnover, policy, on_date, internal_payment=0):
     credit = sum(Decimal(str(m["credit"])) for m in turnover["months"])
-    available = Decimal(str(pti_cap)) * credit / 12
-    age = months_between(registered_at, on_date)
+    debit = sum(Decimal(str(m["debit"])) for m in turnover["months"])
+    cap = capacity(policy, {"monthly_revenue": credit / 12, "net_monthly_cashflow": (credit - debit) / 12,
+                            "bki_monthly_payment": internal_payment})
+    available = cap["available"]
+    age = business_age_months(registered_at, on_date)
     offers = []
     for product in products:
         rate, term = catalog.rate(product["id"]), reference_term(product)

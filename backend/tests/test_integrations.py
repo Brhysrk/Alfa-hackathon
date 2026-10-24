@@ -73,7 +73,7 @@ def test_credit_history_requires_consent(integrations):
 
 
 def test_default_scenario_fails_once_then_recovers(integrations):
-    inn = PERSONAS["investment"]["payload"]["inn"]
+    inn = PERSONAS["nodocs"]["payload"]["inn"]
     with pytest.raises(SourceTimeout):
         integrations.bki.fetch(inn, attempt=1, consent_id="c")
     assert integrations.bki.fetch(inn, attempt=2, consent_id="c")["inn"] == inn

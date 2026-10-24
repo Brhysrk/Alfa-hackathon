@@ -10,8 +10,12 @@ CHECK_FLAGS = ("has_tax_debt", "has_tax_offence", "in_liquidation", "bankruptcy_
 STATEMENT_COLUMNS = ("net_margin", "equity_ratio", "current_ratio")
 
 
-def build_tables(snapshot, application, info):
-    """application: словарь строки заявки для build_features; info: данные клиента из дозапроса."""
+def build_tables(snapshot, application, info, other_obligations=0.0):
+    """application: словарь строки заявки для build_features; info: данные клиента из дозапроса.
+
+    other_obligations: собственные принятые и выданные кредиты клиента в этом банке. Они прибавляются к платежам БКИ,
+    поэтому признак PTI и допустимая нагрузка видят все обязательства заёмщика.
+    """
     crm, egrul, fns = snapshot.get("crm"), snapshot.get("egrul"), snapshot.get("fns")
     courts, absr, bki = snapshot.get("courts"), snapshot.get("abs_turnover"), snapshot.get("bki")
     inn = application["inn"]
@@ -30,7 +34,7 @@ def build_tables(snapshot, application, info):
     s = bki.summary
     bki_table = pd.DataFrame([{
         "inn": inn, "thin_file": s.thin_file, "n_obligations": s.obligations, "bki_total_balance": s.total_balance,
-        "bki_monthly_payment": s.monthly_payment, "dpd30_count": s.dpd30_count, "dpd90_count": s.dpd90_count,
+        "bki_monthly_payment": s.monthly_payment + other_obligations, "dpd30_count": s.dpd30_count, "dpd90_count": s.dpd90_count,
         "max_dpd": s.max_dpd, "current_overdue": s.current_overdue, "inquiries_30d": s.inquiries_30d}])
     checks = pd.DataFrame([{
         "inn": inn, "has_tax_debt": fns.tax_debt.has, "tax_debt_amount": fns.tax_debt.amount,

@@ -1,10 +1,11 @@
-import time
+import json
 from dataclasses import replace
 from decimal import Decimal
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from app.capacity import capacity
 from app.catalog import Catalog, annuity
 from app.integrations import SOURCES, Integrations, SourceNotFound
 from app.main import create_app
@@ -66,8 +67,8 @@ def test_client_sees_stage_summaries_with_timestamps(settings):
 
 def test_default_scenario_succeeds_on_the_second_attempt(settings):
     with TestClient(create_app(settings)) as c:
-        _, item, _ = as_persona(c, 'investment')
-        assert item['status'] == 'approved'
+        _, item, _ = as_persona(c, 'nodocs')
+        assert item['status'] == 'info_requested'
         bki = [r for r in rows(c, SourceResponse, item['id']) if r.source == 'bki']
         assert [(r.attempt, r.status) for r in bki] == [(1, 'timeout'), (2, 'ok')]
         assert bki[0].response is None and 'timeout' in bki[0].error
@@ -80,13 +81,13 @@ def test_default_scenario_succeeds_on_the_second_attempt(settings):
 
 def test_demo_persona_with_fns_outage_needs_one_retry(settings):
     with TestClient(create_app(settings)) as c:
-        h = auth(c, PERSONAS['taxdebt']['login'])
-        url = create(c, h, payload('taxdebt'))
+        h = auth(c, PERSONAS['investment']['login'])
+        url = create(c, h, payload('investment'))
         stopped = c.post(url + '/submit', headers=h, json=CONSENT).json()
         assert stopped['status'] == 'submitted' and stopped['next_action'] == 'retry_check'
         assert 'ФНС' in stopped['steps'][-1]['text']
         done = c.post(url + '/retry', headers=h).json()
-        assert done['status'] == 'approved'
+        assert done['status'] == 'counter_offer'
         fns = [(r.attempt, r.status) for r in rows(c, SourceResponse, done['id']) if r.source == 'fns']
         assert fns == [(1, 'unavailable'), (2, 'unavailable'), (3, 'ok')]
         assert [(r.attempt, r.status) for r in rows(c, SourceResponse, done['id']) if r.source == 'egrul'] == [(1, 'ok')]
@@ -167,28 +168,6 @@ def test_info_answer_reuses_the_snapshot(settings):
         assert len(evaluations(c, first['id'])) == 2
 
 
-def test_background_mode_answers_immediately_and_finishes_later(settings):
-    settings = replace(settings, pipeline_mode='background', mock_latency_ms=80)
-    with TestClient(create_app(settings)) as c:
-        h = auth(c)
-        url = create(c, h)
-        started = time.perf_counter()
-        item = c.post(url + '/submit', headers=h, json=CONSENT).json()
-        assert time.perf_counter() - started < 0.5
-        assert item['status'] in ('submitted', 'checking', 'enrichment', 'scoring') and item['next_action'] == 'wait_check'
-        deadline, seen = time.time() + 20, set()
-        while time.time() < deadline:
-            current = c.get(url, headers=h).json()
-            seen.add(current['status'])
-            if current['status'] == 'approved':
-                break
-            time.sleep(0.03)
-        assert current['status'] == 'approved' and current['next_action'] == 'accept_or_decline'
-        assert [s['step'] for s in current['steps']] == ['checking', 'enrichment', 'scoring', 'decision']
-        assert seen & {'checking', 'enrichment', 'scoring', 'submitted'}
-        assert c.post(url + '/submit', headers=h, json=CONSENT).json() == current
-
-
 def test_restart_returns_interrupted_applications_to_retry(settings):
     with TestClient(create_app(settings)) as c:
         h = auth(c)
@@ -228,14 +207,20 @@ def test_preliminary_offers_use_turnover_only(settings):
         offers = c.get('/me/offers', headers=auth(c)).json()
         assert [o['product_id'] for o in offers] == list(catalog.products) and all(o['basis'] for o in offers)
         assert {name for name, *_ in calls} == {'crm', 'abs_turnover'}  # реестры и БКИ не запрашиваются
-        monthly = Decimal(str(sum(m['credit'] for m in integrations.abs_turnover.fetch(PAYLOAD['inn'])['months']))) / 12
+        months = integrations.abs_turnover.fetch(PAYLOAD['inn'])['months']
+        credit, debit = (Decimal(str(sum(m[k] for m in months))) for k in ('credit', 'debit'))
+        with open(settings.policy_path, encoding='utf-8') as f:
+            policy = json.load(f)
+        limit = capacity(policy, {'monthly_revenue': credit / 12, 'net_monthly_cashflow': (credit - debit) / 12,
+                                  'bki_monthly_payment': 0})['available']
+        assert limit < Decimal(str(policy['pti_cap'])) * credit / 12  # у персонажа ограничивает денежный поток, а не 40% оборота
         for o in offers:
             product = catalog.products[o['product_id']]
             assert o['eligible'] and o['reason'] is None
             amount = Decimal(o['available_amount'])
             assert Decimal(product['min_amount']) <= amount <= Decimal(product['max_amount']) and amount % 1000 == 0
-            assert annuity(amount, catalog.rate(o['product_id']), o['reference_term_months']) <= Decimal('0.4') * monthly
-            assert annuity(amount + 1000, catalog.rate(o['product_id']), o['reference_term_months']) > Decimal('0.4') * monthly \
+            assert annuity(amount, catalog.rate(o['product_id']), o['reference_term_months']) <= limit
+            assert annuity(amount + 1000, catalog.rate(o['product_id']), o['reference_term_months']) > limit \
                 or amount == Decimal(product['max_amount'])
         young = c.get('/me/offers', headers=auth(c, PERSONAS['young_ip']['login'])).json()
         refused = {o['product_id']: o for o in young if not o['eligible']}

@@ -1,14 +1,27 @@
 {
-  "version": "demo-0.3.0",
+  "version": "demo-0.5.0",
   "status": "demo_draft",
   "pti_cap": 0.4,
+  "cashflow_cover_min": 1.2,
+  "turnover_to_revenue_max": 1.5,
   "revenue_gap_max": 0.5,
   "approved_grades": ["A", "B", "C"],
   "review_grades": ["D", "E"],
-  "manual_review_version": "manual-0.4.0",
+  "manual_review_version": "manual-0.5.0",
   "manual_approved_grades": ["A", "B", "C", "D", "E"],
   "hard_stop_factors": ["in_liquidation", "bankruptcy_case", "director_disqualified"],
   "review_factors": ["mass_address", "account_suspended"],
+  "out_of_population_factors": ["mass_address", "account_suspended"],
+  "manual_block_factors": ["account_suspended"],
+  "population_exception_factors": ["mass_address"],
+  "population_exception_min_length": 20,
   "reject_dpd90": true,
-  "reject_current_overdue": true
+  "reject_current_overdue": true,
+  "assumptions": {
+    "cashflow_cover_min": "Явное допущение демо: платежи по всем кредитам должны покрываться чистым потоком по счёту с запасом 1,2. Универсальной нормы банка нет, значение не подбиралось под персонажей.",
+    "net_monthly_cashflow": "(поступления - списания по счёту) / 12: приближение доступного потока, не CFADS.",
+    "turnover_to_revenue_max": "Если поступления на счёт больше выручки по отчётности в 1,5 раза, автоматическое решение не принимается: источник поступлений подтверждает сотрудник.",
+    "out_of_population_factors": "Модель не обучалась и не проверялась на заявках с массовым адресом и ограничениями по счёту, её PD для них не валидирована.",
+    "manual_block_factors": "Консервативное продуктовое правило MVP: при ограничении по счёту одобрение невозможно, пока обновлённые данные не покажут, что оно снято."
+  }
 }

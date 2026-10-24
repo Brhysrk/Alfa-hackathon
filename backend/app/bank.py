@@ -1,18 +1,19 @@
 """Employee queue and audited manual decisions for the synthetic demo."""
 from decimal import Decimal
+from uuid import uuid4
 from types import SimpleNamespace
 from fastapi import Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from .catalog import money
-from .models import Application, ApplicationInfo, BankReview, Consent, Evaluation, Event, SourceResponse
-from .pipeline.runner import PROCESSING
-from .pipeline.snapshot import attempts_by_source, load_snapshot
+from .integrations import SOURCES
+from .models import (Application, ApplicationInfo, BankReview, Consent, Evaluation, Event, PipelineStep, SourceResponse, now)
+from .portfolio import internal_monthly_payment, lock_borrower
+from .pipeline.snapshot import attempts_by_source, invalidate, load_snapshot
 from .schemas import BankApplicationOut, BankDecision, BankQueueItem
 from .scoring import ScoringUnavailable
+from .statuses import STATUSES
 
-STATUSES = {"draft", "scored", "manual_review", "approved", "counter_offer",
-            "info_requested", "rejected", "signing", "issued", "cancelled", *PROCESSING}
 STEPS = {"approved": "Примите условия, чтобы перейти к подписанию",
          "counter_offer": "Проверьте новые условия и примите предложение либо откажитесь",
          "info_requested": "Дополните данные и отправьте их на повторную оценку",
@@ -70,7 +71,7 @@ def install_bank_routes(app, *, db, employee, catalog, pipeline, decisions, scor
         query = select(Application)
         if status is not None:
             statuses = {part.strip() for part in status.split(",")}
-            if not statuses <= STATUSES:
+            if not statuses <= set(STATUSES):
                 raise HTTPException(422, "Unknown application status")
             query = query.where(Application.status.in_(statuses))
         else:  # чужие черновики банку не видны, пока клиент не отправил заявку
@@ -93,6 +94,30 @@ def install_bank_routes(app, *, db, employee, catalog, pipeline, decisions, scor
     def detail(application_id: str, employee_id: str = Depends(employee), session: Session = Depends(db)):
         return detail_view(session, get_item(session, application_id))
 
+    @app.post("/bank/applications/{application_id}/refresh-data", response_model=BankApplicationOut, tags=["bank"])
+    def refresh_data(application_id: str, employee_id: str = Depends(employee), session: Session = Depends(db)):
+        """Сотрудник запрашивает свежие данные источников (например, после снятия ограничения по счёту) и пересчёт."""
+        item = get_item(session, application_id, lock=True)
+        if item.status != "manual_review":
+            raise HTTPException(409, "Обновить данные можно только у заявки на ручном рассмотрении")
+        if session.scalar(select(Consent.id).where(Consent.application_id == item.id).limit(1)) is None:
+            raise HTTPException(409, "Нет согласия клиента на запрос кредитной истории: сначала клиент должен продолжить заявку")
+        invalidate(session, item.id, [name for name in SOURCES if name != "crm"],
+                   f"Обновление данных по запросу сотрудника {employee_id}")
+        item.status = "submitted"
+        item.events.append(Event(status="submitted"))
+        run_id = pipeline.claim(session, item.id)
+        t = now()  # запись открывает журнал нового прохода, поэтому клиент и сотрудник видят, откуда он начался
+        session.add(PipelineStep(application_id=item.id, run_id=run_id or str(uuid4()), step="refresh", status="ok",
+                                 started_at=t, finished_at=t,
+                                 summary={"text": "Сотрудник запросил обновление данных источников"},
+                                 details={"employee_id": employee_id}))
+        session.commit()
+        if run_id:
+            pipeline.launch(item.id, run_id)
+        session.expire_all()
+        return detail_view(session, item)
+
     @app.post("/bank/applications/{application_id}/decision", response_model=BankApplicationOut, tags=["bank"])
     def decide(application_id: str, data: BankDecision, employee_id: str = Depends(employee), session: Session = Depends(db)):
         item = get_item(session, application_id, lock=True)
@@ -104,11 +129,17 @@ def install_bank_routes(app, *, db, employee, catalog, pipeline, decisions, scor
         decision = {"source": "bank", "outcome": data.outcome, "reasons": data.reasons,
                     "next_steps": data.next_steps or STEPS[data.outcome],
                     "policy_version": decisions.policy["version"], "policy_status": decisions.policy["status"],
-                    "manual_policy_version": decisions.policy["manual_review_version"]}
+                    "manual_policy_version": decisions.policy["manual_review_version"],
+                    "applicability": decisions.applicability(previous.features)}
         features, result = previous.features, previous.result
         saved_info = session.get(ApplicationInfo, item.id)
         info = saved_info.data if saved_info else {}
         if data.outcome in ("approved", "counter_offer"):
+            lock_borrower(session, item.inn)
+            snapshot = load_snapshot(session, item.id)
+            if snapshot.missing():
+                raise HTTPException(409, "У заявки нет снимка данных: она создана до версии 0.5. Клиент должен продолжить заявку, "
+                                         "дав согласие на запрос кредитной истории, после чего данные будут собраны заново")
             try:
                 product_id = catalog.validate(item.product_id, data.approved_amount, data.term_months)
                 product = catalog.get(product_id)
@@ -122,9 +153,9 @@ def install_bank_routes(app, *, db, employee, catalog, pipeline, decisions, scor
                     raise ValueError("Изменённые условия требуют counter_offer, исходные условия требуют approved")
                 offer = SimpleNamespace(id=item.id, inn=item.inn, product_id=product_id, amount=data.approved_amount,
                     term_months=data.term_months, annual_rate=data.rate / 100, purpose=item.purpose, provided_info=info,
-                    snapshot=load_snapshot(session, item.id))
+                    snapshot=snapshot, internal_monthly_payment=internal_monthly_payment(session, item.inn, item.id))
                 features, result = scoring.score(offer)
-                decisions.validate_manual_offer(offer, features, result)
+                decisions.validate_manual_offer(offer, features, result, data.population_exception)
             except (KeyError, ValueError) as exc:
                 raise HTTPException(422, str(exc)) from exc
             except ScoringUnavailable as exc:
@@ -132,6 +163,8 @@ def install_bank_routes(app, *, db, employee, catalog, pipeline, decisions, scor
             decision.update(approved_amount=money(data.approved_amount), term_months=data.term_months,
                 rate=float(data.rate), monthly_payment=features["new_payment"], product_id=product_id,
                 offer_features=features, offer_scoring=result)
+            decision["applicability"] = {**decisions.applicability(features),
+                                         "exception_basis": (data.population_exception or "").strip() or None}
             item.scoring.features, item.scoring.result = features, result
         elif data.outcome == "info_requested":
             decision["info_request"] = data.info_request.model_dump()

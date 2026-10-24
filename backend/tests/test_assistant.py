@@ -25,7 +25,8 @@ class FakeLLM:
 def test_template_answer_without_llm(settings):
     with TestClient(create_app(settings)) as c:
         assert c.get("/assistant/status").json() == {"enabled": False, "model": None}
-        url, app, h = as_persona(c, "ideal")
+        url, app, h = as_persona(c, "ideal", amount="8000000.00")
+        assert app["status"] == "approved"
         reply = c.post(url + "/assistant", headers=h, json={}).json()
         assert reply["source"] == "fallback" and reply["suggestions"]
         assert "одобрено" in reply["answer"] and rub(app["decision"]["monthly_payment"]) in reply["answer"]
@@ -41,7 +42,7 @@ def test_grounded_llm_answer_is_returned_and_application_unchanged(settings):
     llm = FakeLLM(answer)
     with TestClient(create_app(settings, llm=llm)) as c:
         assert c.get("/assistant/status").json() == {"enabled": True, "model": "fake-model"}
-        url, app, h = as_persona(c, "greedy")
+        url, app, h = as_persona(c, "investment")
         assert app["status"] == "counter_offer"
         question = {"messages": [{"role": "user", "content": "Сколько я буду платить?"}]}
         reply = c.post(url + "/assistant", headers=h, json=question).json()

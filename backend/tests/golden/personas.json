@@ -3,10 +3,15 @@
   "evaluations": [
    {
     "decision": {
+     "applicability": {
+      "model_applicable": true,
+      "note": null,
+      "out_of_population": []
+     },
      "next_steps": "Заявка ожидает проверки сотрудником",
      "outcome": "manual_review",
      "policy_status": "demo_draft",
-     "policy_version": "demo-0.3.0",
+     "policy_version": "demo-0.5.0",
      "reasons": [
       "Оценка риска или недостаточная кредитная история требуют проверки сотрудником"
      ]
@@ -33,12 +38,14 @@
      "log_revenue_12m": 17.196505232989182,
      "mass_address": false,
      "monthly_revenue": 2450000.0016666665,
+     "net_monthly_cashflow": 1531.015833333445,
      "new_payment": "263885.06",
      "pti": 0.16893267743610024,
      "requested_rate": 0.225,
      "tax_debt_amount": 0.0,
      "thin_file": false,
-     "turnover_cv": 0.3165208423411616
+     "turnover_cv": 0.3165208423411616,
+     "turnover_to_revenue": 1.0500000007142858
     },
     "result": {
      "grade": "E",
@@ -137,10 +144,15 @@
   "evaluations": [
    {
     "decision": {
+     "applicability": {
+      "model_applicable": true,
+      "note": null,
+      "out_of_population": []
+     },
      "next_steps": "Вы можете посмотреть причины решения и условия других продуктов",
      "outcome": "rejected",
      "policy_status": "demo_draft",
-     "policy_version": "demo-0.3.0",
+     "policy_version": "demo-0.5.0",
      "reasons": [
       "В кредитной истории есть текущая просрочка или просрочка 90 дней и более"
      ]
@@ -167,12 +179,14 @@
      "log_revenue_12m": 17.958645284355807,
      "mass_address": false,
      "monthly_revenue": 5250000.000000001,
+     "net_monthly_cashflow": -71587.68499999928,
      "new_payment": "289517.97",
      "pti": 0.17324151809523808,
      "requested_rate": 0.28,
      "tax_debt_amount": 650000.0,
      "thin_file": false,
-     "turnover_cv": 0.9300348137705537
+     "turnover_cv": 0.9300348137705537,
+     "turnover_to_revenue": 1.0500000000000003
     },
     "result": {
      "grade": "G",
@@ -271,130 +285,25 @@
   "evaluations": [
    {
     "decision": {
-     "approved_amount": "3996368.74",
-     "monthly_payment": "374999.99",
-     "next_steps": "Проверьте новую сумму и примите предложение либо откажитесь",
-     "offer_features": {
-      "account_margin": 0.04068951825396827,
-      "account_suspended": false,
-      "app_date": "2026-10-19",
-      "arbitration_cases": 0.0,
-      "bankruptcy_case": false,
-      "bki_monthly_payment": 45000.0,
-      "business_age_years": 3.1978097193702943,
-      "current_overdue": false,
-      "declared_revenue_gap": 0.048790164169432056,
-      "director_disqualified": false,
-      "dpd30_count": 0.0,
-      "dpd90_count": 0,
-      "equity_ratio": null,
-      "has_bank_statement": true,
-      "has_financial_statements": false,
-      "in_liquidation": false,
-      "inquiries_30d": 0.0,
-      "legal_form": "ИП",
-      "log_revenue_12m": 16.349207371921707,
-      "mass_address": false,
-      "monthly_revenue": 1049999.9999999998,
-      "new_payment": "374999.99",
-      "pti": 0.39999999047619045,
-      "requested_rate": 0.225,
-      "tax_debt_amount": 0.0,
-      "thin_file": false,
-      "turnover_cv": 0.183793279467202
+     "applicability": {
+      "model_applicable": true,
+      "note": null,
+      "out_of_population": []
      },
-     "offer_scoring": {
-      "grade": "C",
-      "grade_name": "умеренно низкий",
-      "model_version": "scorecard-v1-20261019",
-      "pd": 0.01216,
-      "points": {
-       "account_margin": {
-        "avg_points": 34.23,
-        "bin": "(4%; 9%]",
-        "max_points": 60,
-        "points": 49
-       },
-       "arbitration_cases": {
-        "avg_points": 14.58,
-        "bin": "нет",
-        "max_points": 16,
-        "points": 16
-       },
-       "business_age_years": {
-        "avg_points": 19.35,
-        "bin": "(1.3; 5.6]",
-        "max_points": 44,
-        "points": 11
-       },
-       "dpd30_count": {
-        "avg_points": 21.0,
-        "bin": "нет",
-        "max_points": 24,
-        "points": 24
-       },
-       "equity_ratio": {
-        "avg_points": 21.31,
-        "bin": "нет данных",
-        "max_points": 47,
-        "points": 19
-       },
-       "inquiries_30d": {
-        "avg_points": 5.01,
-        "bin": "нет",
-        "max_points": 7,
-        "points": 7
-       },
-       "log_revenue_12m": {
-        "avg_points": 14.87,
-        "bin": "(8.9 млн ₽; 66 млн ₽]",
-        "max_points": 27,
-        "points": 20
-       },
-       "pti": {
-        "avg_points": 12.78,
-        "bin": "(0.22; 0.62]",
-        "max_points": 24,
-        "points": 9
-       },
-       "tax_debt_amount": {
-        "avg_points": 15.1,
-        "bin": "нет",
-        "max_points": 20,
-        "points": 20
-       },
-       "turnover_cv": {
-        "avg_points": 12.18,
-        "bin": "≤ 0.2",
-        "max_points": 26,
-        "points": 26
-       }
-      },
-      "reasons": [
-       {
-        "detail": "Возраст бизнеса, лет: (1.3; 5.6]",
-        "feature": "business_age_years",
-        "points_below_avg": 8.4,
-        "text": "Небольшой срок работы бизнеса"
-       },
-       {
-        "detail": "Платежи по кредитам (с новым) / месячный оборот: (0.22; 0.62]",
-        "feature": "pti",
-        "points_below_avg": 3.8,
-        "text": "Высокая нагрузка платежами относительно оборота"
-       }
-      ],
-      "score": 614
+     "capacity": {
+      "binding": "cashflow",
+      "cashflow_available": "-9396.67",
+      "cashflow_cover_min": 1.2,
+      "net_monthly_cashflow": 42723.994166666795,
+      "pti_available": "375000.00"
      },
-     "outcome": "counter_offer",
+     "next_steps": "Вы можете посмотреть причины решения и условия других продуктов",
+     "outcome": "rejected",
      "policy_status": "demo_draft",
-     "policy_version": "demo-0.3.0",
-     "product_id": "OBOR",
-     "rate": 22.5,
+     "policy_version": "demo-0.5.0",
      "reasons": [
-      "Запрошенный платёж превышает допустимую нагрузку; предлагаем меньшую сумму"
-     ],
-     "term_months": 12
+      "Денежный поток по счёту (поступления минус списания) с запасом покрытия 1.2 не позволяет принять такой платёж; даже минимальная сумма продукта не проходит"
+     ]
     },
     "features": {
      "account_margin": 0.04068951825396827,
@@ -418,12 +327,14 @@
      "log_revenue_12m": 16.349207371921707,
      "mass_address": false,
      "monthly_revenue": 1049999.9999999998,
+     "net_monthly_cashflow": 42723.994166666795,
      "new_payment": "1407527.75",
      "pti": 1.383359761904762,
      "requested_rate": 0.225,
      "tax_debt_amount": 0.0,
      "thin_file": false,
-     "turnover_cv": 0.183793279467202
+     "turnover_cv": 0.183793279467202,
+     "turnover_to_revenue": 1.0499999999999998
     },
     "result": {
      "grade": "C",
@@ -510,15 +421,28 @@
     }
    }
   ],
-  "status": "counter_offer"
+  "status": "rejected"
  },
  "ideal": {
   "evaluations": [
    {
     "decision": {
-     "approved_amount": "10000000.00",
-     "monthly_payment": "521254.00",
-     "next_steps": "Примите условия, чтобы перейти к подписанию",
+     "applicability": {
+      "model_applicable": true,
+      "note": null,
+      "out_of_population": []
+     },
+     "approved_amount": "8551273.01",
+     "capacity": {
+      "binding": "cashflow",
+      "cashflow_available": "445738.52",
+      "cashflow_cover_min": 1.2,
+      "net_monthly_cashflow": 1038886.2266666666,
+      "pti_available": "5880000.00"
+     },
+     "cashflow_coverage": 1.2000000030802218,
+     "monthly_payment": "445738.52",
+     "next_steps": "Проверьте новую сумму и примите предложение либо откажитесь",
      "offer_features": {
       "account_margin": 0.06596103026106026,
       "account_suspended": false,
@@ -541,12 +465,14 @@
       "log_revenue_12m": 19.057257573076825,
       "mass_address": false,
       "monthly_revenue": 15750000.000833334,
-      "new_payment": "521254.00",
-      "pti": 0.059762158726996716,
+      "net_monthly_cashflow": 1038886.2266666666,
+      "new_payment": "445738.52",
+      "pti": 0.05496752507645675,
       "requested_rate": 0.225,
       "tax_debt_amount": 0.0,
       "thin_file": false,
-      "turnover_cv": 0.1663705137798191
+      "turnover_cv": 0.1663705137798191,
+      "turnover_to_revenue": 1.0500000000555556
      },
      "offer_scoring": {
       "grade": "A",
@@ -618,13 +544,13 @@
       "reasons": [],
       "score": 648
      },
-     "outcome": "approved",
+     "outcome": "counter_offer",
      "policy_status": "demo_draft",
-     "policy_version": "demo-0.3.0",
+     "policy_version": "demo-0.5.0",
      "product_id": "OBOR",
      "rate": 22.5,
      "reasons": [
-      "Запрошенные условия соответствуют правилам демо"
+      "Денежный поток по счёту (поступления минус списания) с запасом покрытия 1.2 не позволяет принять такой платёж; предлагаем меньшую сумму"
      ],
      "term_months": 24
     },
@@ -650,12 +576,14 @@
      "log_revenue_12m": 19.057257573076825,
      "mass_address": false,
      "monthly_revenue": 15750000.000833334,
+     "net_monthly_cashflow": 1038886.2266666666,
      "new_payment": "521254.00",
      "pti": 0.059762158726996716,
      "requested_rate": 0.225,
      "tax_debt_amount": 0.0,
      "thin_file": false,
-     "turnover_cv": 0.1663705137798191
+     "turnover_cv": 0.1663705137798191,
+     "turnover_to_revenue": 1.0500000000555556
     },
     "result": {
      "grade": "A",
@@ -729,7 +657,7 @@
     }
    }
   ],
-  "status": "approved"
+  "status": "counter_offer"
  },
  "inconsistent": {
   "after_info": {
@@ -739,6 +667,11 @@
    "evaluations": [
     {
      "decision": {
+      "applicability": {
+       "model_applicable": true,
+       "note": null,
+       "out_of_population": []
+      },
       "info_request": {
        "fields": [
         {
@@ -753,7 +686,7 @@
       "next_steps": "Дополните данные и отправьте их на повторную оценку",
       "outcome": "info_requested",
       "policy_status": "demo_draft",
-      "policy_version": "demo-0.3.0",
+      "policy_version": "demo-0.5.0",
       "reasons": [
        "Нужны дополнительные данные для рассмотрения заявки"
       ]
@@ -780,12 +713,14 @@
       "log_revenue_12m": 14.962913013976419,
       "mass_address": false,
       "monthly_revenue": 262500.0008333334,
+      "net_monthly_cashflow": 19725.860000000062,
       "new_payment": "281505.55",
       "pti": 1.0724020918336443,
       "requested_rate": 0.225,
       "tax_debt_amount": 0.0,
       "thin_file": false,
-      "turnover_cv": 0.1621403603277079
+      "turnover_cv": 0.1621403603277079,
+      "turnover_to_revenue": 1.0500000033333337
      },
      "result": {
       "grade": "C",
@@ -879,10 +814,15 @@
     },
     {
      "decision": {
+      "applicability": {
+       "model_applicable": true,
+       "note": null,
+       "out_of_population": []
+      },
       "next_steps": "Вы можете посмотреть причины решения и условия других продуктов",
       "outcome": "rejected",
       "policy_status": "demo_draft",
-      "policy_version": "demo-0.3.0",
+      "policy_version": "demo-0.5.0",
       "reasons": [
        "Оборот по счёту ниже минимума выбранного продукта"
       ]
@@ -909,12 +849,14 @@
       "log_revenue_12m": 14.962913013976419,
       "mass_address": false,
       "monthly_revenue": 262500.0008333334,
+      "net_monthly_cashflow": 19725.860000000062,
       "new_payment": "281505.55",
       "pti": 1.0724020918336443,
       "requested_rate": 0.225,
       "tax_debt_amount": 0.0,
       "thin_file": false,
-      "turnover_cv": 0.1621403603277079
+      "turnover_cv": 0.1621403603277079,
+      "turnover_to_revenue": 1.0500000033333337
      },
      "result": {
       "grade": "C",
@@ -1012,6 +954,11 @@
   "evaluations": [
    {
     "decision": {
+     "applicability": {
+      "model_applicable": true,
+      "note": null,
+      "out_of_population": []
+     },
      "info_request": {
       "fields": [
        {
@@ -1026,7 +973,7 @@
      "next_steps": "Дополните данные и отправьте их на повторную оценку",
      "outcome": "info_requested",
      "policy_status": "demo_draft",
-     "policy_version": "demo-0.3.0",
+     "policy_version": "demo-0.5.0",
      "reasons": [
       "Нужны дополнительные данные для рассмотрения заявки"
      ]
@@ -1053,12 +1000,14 @@
      "log_revenue_12m": 14.962913013976419,
      "mass_address": false,
      "monthly_revenue": 262500.0008333334,
+     "net_monthly_cashflow": 19725.860000000062,
      "new_payment": "281505.55",
      "pti": 1.0724020918336443,
      "requested_rate": 0.225,
      "tax_debt_amount": 0.0,
      "thin_file": false,
-     "turnover_cv": 0.1621403603277079
+     "turnover_cv": 0.1621403603277079,
+     "turnover_to_revenue": 1.0500000033333337
     },
     "result": {
      "grade": "C",
@@ -1157,9 +1106,22 @@
   "evaluations": [
    {
     "decision": {
-     "approved_amount": "25000000.00",
-     "monthly_payment": "662347.09",
-     "next_steps": "Примите условия, чтобы перейти к подписанию",
+     "applicability": {
+      "model_applicable": true,
+      "note": null,
+      "out_of_population": []
+     },
+     "approved_amount": "7403897.33",
+     "capacity": {
+      "binding": "cashflow",
+      "cashflow_available": "196158.00",
+      "cashflow_cover_min": 1.2,
+      "net_monthly_cashflow": 1315389.5958333313,
+      "pti_available": "7500000.00"
+     },
+     "cashflow_coverage": 1.20000000714617,
+     "monthly_payment": "196157.99",
+     "next_steps": "Проверьте новую сумму и примите предложение либо откажитесь",
      "offer_features": {
       "account_margin": 0.06263759979910155,
       "account_suspended": false,
@@ -1182,12 +1144,14 @@
       "log_revenue_12m": 19.344939645515378,
       "mass_address": false,
       "monthly_revenue": 21000000.000833333,
-      "new_payment": "662347.09",
-      "pti": 0.07439748047323819,
+      "net_monthly_cashflow": 1315389.5958333313,
+      "new_payment": "196157.99",
+      "pti": 0.052197999521738175,
       "requested_rate": 0.2,
       "tax_debt_amount": 0.0,
       "thin_file": false,
-      "turnover_cv": 0.15202460886268407
+      "turnover_cv": 0.15202460886268407,
+      "turnover_to_revenue": 1.0500000000416667
      },
      "offer_scoring": {
       "grade": "A",
@@ -1259,13 +1223,13 @@
       "reasons": [],
       "score": 655
      },
-     "outcome": "approved",
+     "outcome": "counter_offer",
      "policy_status": "demo_draft",
-     "policy_version": "demo-0.3.0",
+     "policy_version": "demo-0.5.0",
      "product_id": "INV",
      "rate": 20.0,
      "reasons": [
-      "Запрошенные условия соответствуют правилам демо"
+      "Денежный поток по счёту (поступления минус списания) с запасом покрытия 1.2 не позволяет принять такой платёж; предлагаем меньшую сумму"
      ],
      "term_months": 60
     },
@@ -1291,12 +1255,14 @@
      "log_revenue_12m": 19.344939645515378,
      "mass_address": false,
      "monthly_revenue": 21000000.000833333,
+     "net_monthly_cashflow": 1315389.5958333313,
      "new_payment": "662347.09",
      "pti": 0.07439748047323819,
      "requested_rate": 0.2,
      "tax_debt_amount": 0.0,
      "thin_file": false,
-     "turnover_cv": 0.15202460886268407
+     "turnover_cv": 0.15202460886268407,
+     "turnover_to_revenue": 1.0500000000416667
     },
     "result": {
      "grade": "A",
@@ -1370,16 +1336,21 @@
     }
    }
   ],
-  "status": "approved"
+  "status": "counter_offer"
  },
  "liquidation": {
   "evaluations": [
    {
     "decision": {
+     "applicability": {
+      "model_applicable": true,
+      "note": null,
+      "out_of_population": []
+     },
      "next_steps": "Вы можете посмотреть причины решения и условия других продуктов",
      "outcome": "rejected",
      "policy_status": "demo_draft",
-     "policy_version": "demo-0.3.0",
+     "policy_version": "demo-0.5.0",
      "reasons": [
       "Компания находится в процессе ликвидации"
      ]
@@ -1406,12 +1377,14 @@
      "log_revenue_12m": 16.95534317505912,
      "mass_address": false,
      "monthly_revenue": 1924999.9991666665,
+     "net_monthly_cashflow": 65114.463333333224,
      "new_payment": "193011.98",
      "pti": 0.13662960005914698,
      "requested_rate": 0.28,
      "tax_debt_amount": 0.0,
      "thin_file": false,
-     "turnover_cv": 0.4208016235859852
+     "turnover_cv": 0.4208016235859852,
+     "turnover_to_revenue": 1.0499999995454545
     },
     "result": {
      "grade": "D",
@@ -1509,6 +1482,11 @@
    "evaluations": [
     {
      "decision": {
+      "applicability": {
+       "model_applicable": true,
+       "note": null,
+       "out_of_population": []
+      },
       "info_request": {
        "fields": [
         {
@@ -1529,7 +1507,7 @@
       "next_steps": "Дополните данные и отправьте их на повторную оценку",
       "outcome": "info_requested",
       "policy_status": "demo_draft",
-      "policy_version": "demo-0.3.0",
+      "policy_version": "demo-0.5.0",
       "reasons": [
        "Нужны дополнительные данные для рассмотрения заявки"
       ]
@@ -1556,12 +1534,14 @@
       "log_revenue_12m": null,
       "mass_address": false,
       "monthly_revenue": 3937499.999166666,
+      "net_monthly_cashflow": 167642.50999999978,
       "new_payment": "329856.33",
       "pti": 0.08796168800000001,
       "requested_rate": 0.225,
       "tax_debt_amount": 0.0,
       "thin_file": false,
-      "turnover_cv": null
+      "turnover_cv": null,
+      "turnover_to_revenue": 1.0499999997777776
      },
      "result": {
       "grade": "D",
@@ -1643,9 +1623,22 @@
     },
     {
      "decision": {
-      "approved_amount": "5000000.00",
-      "monthly_payment": "329856.33",
-      "next_steps": "Примите условия, чтобы перейти к подписанию",
+      "applicability": {
+       "model_applicable": true,
+       "note": null,
+       "out_of_population": []
+      },
+      "approved_amount": "2117620.33",
+      "capacity": {
+       "binding": "cashflow",
+       "cashflow_available": "139702.09",
+       "cashflow_cover_min": 1.2,
+       "net_monthly_cashflow": 167642.50999999978,
+       "pti_available": "1575000.00"
+      },
+      "cashflow_coverage": 1.2000000143161764,
+      "monthly_payment": "139702.09",
+      "next_steps": "Проверьте новую сумму и примите предложение либо откажитесь",
       "offer_features": {
        "account_margin": 0.042575875564566434,
        "account_suspended": false,
@@ -1668,18 +1661,20 @@
        "log_revenue_12m": 17.670963211692385,
        "mass_address": false,
        "monthly_revenue": 3937499.999166666,
-       "new_payment": "329856.33",
-       "pti": 0.08377303620820593,
+       "net_monthly_cashflow": 167642.50999999978,
+       "new_payment": "139702.09",
+       "pti": 0.035479895880524845,
        "requested_rate": 0.225,
        "tax_debt_amount": 0.0,
        "thin_file": false,
-       "turnover_cv": 0.3268605314377057
+       "turnover_cv": 0.3268605314377057,
+       "turnover_to_revenue": 1.0499999997777776
       },
       "offer_scoring": {
        "grade": "C",
        "grade_name": "умеренно низкий",
        "model_version": "scorecard-v1-20261019",
-       "pd": 0.01443,
+       "pd": 0.01259,
        "points": {
         "account_margin": {
          "avg_points": 34.23,
@@ -1725,9 +1720,9 @@
         },
         "pti": {
          "avg_points": 12.78,
-         "bin": "(0.05; 0.094]",
+         "bin": "≤ 0.05",
          "max_points": 24,
-         "points": 20
+         "points": 24
         },
         "tax_debt_amount": {
          "avg_points": 15.1,
@@ -1750,15 +1745,15 @@
          "text": "Небольшой срок работы бизнеса"
         }
        ],
-       "score": 609
+       "score": 613
       },
-      "outcome": "approved",
+      "outcome": "counter_offer",
       "policy_status": "demo_draft",
-      "policy_version": "demo-0.3.0",
+      "policy_version": "demo-0.5.0",
       "product_id": "OBOR",
       "rate": 22.5,
       "reasons": [
-       "Запрошенные условия соответствуют правилам демо"
+       "Денежный поток по счёту (поступления минус списания) с запасом покрытия 1.2 не позволяет принять такой платёж; предлагаем меньшую сумму"
       ],
       "term_months": 18
      },
@@ -1784,12 +1779,14 @@
       "log_revenue_12m": 17.670963211692385,
       "mass_address": false,
       "monthly_revenue": 3937499.999166666,
+      "net_monthly_cashflow": 167642.50999999978,
       "new_payment": "329856.33",
       "pti": 0.08377303620820593,
       "requested_rate": 0.225,
       "tax_debt_amount": 0.0,
       "thin_file": false,
-      "turnover_cv": 0.3268605314377057
+      "turnover_cv": 0.3268605314377057,
+      "turnover_to_revenue": 1.0499999997777776
      },
      "result": {
       "grade": "C",
@@ -1870,11 +1867,16 @@
      }
     }
    ],
-   "status": "approved"
+   "status": "counter_offer"
   },
   "evaluations": [
    {
     "decision": {
+     "applicability": {
+      "model_applicable": true,
+      "note": null,
+      "out_of_population": []
+     },
      "info_request": {
       "fields": [
        {
@@ -1895,7 +1897,7 @@
      "next_steps": "Дополните данные и отправьте их на повторную оценку",
      "outcome": "info_requested",
      "policy_status": "demo_draft",
-     "policy_version": "demo-0.3.0",
+     "policy_version": "demo-0.5.0",
      "reasons": [
       "Нужны дополнительные данные для рассмотрения заявки"
      ]
@@ -1922,12 +1924,14 @@
      "log_revenue_12m": null,
      "mass_address": false,
      "monthly_revenue": 3937499.999166666,
+     "net_monthly_cashflow": 167642.50999999978,
      "new_payment": "329856.33",
      "pti": 0.08796168800000001,
      "requested_rate": 0.225,
      "tax_debt_amount": 0.0,
      "thin_file": false,
-     "turnover_cv": null
+     "turnover_cv": null,
+     "turnover_to_revenue": 1.0499999997777776
     },
     "result": {
      "grade": "D",
@@ -2014,10 +2018,15 @@
   "evaluations": [
    {
     "decision": {
+     "applicability": {
+      "model_applicable": true,
+      "note": null,
+      "out_of_population": []
+     },
      "next_steps": "Заявка ожидает проверки сотрудником",
      "outcome": "manual_review",
      "policy_status": "demo_draft",
-     "policy_version": "demo-0.3.0",
+     "policy_version": "demo-0.5.0",
      "reasons": [
       "Оценка риска или недостаточная кредитная история требуют проверки сотрудником"
      ]
@@ -2044,12 +2053,14 @@
      "log_revenue_12m": 16.754672481088072,
      "mass_address": false,
      "monthly_revenue": 1575000.0016666667,
+     "net_monthly_cashflow": 49917.28249999974,
      "new_payment": "424430.07",
      "pti": 0.32662226632103464,
      "requested_rate": 0.235,
      "tax_debt_amount": 0.0,
      "thin_file": false,
-     "turnover_cv": 0.9405249801515898
+     "turnover_cv": 0.9405249801515898,
+     "turnover_to_revenue": 1.050000001111111
     },
     "result": {
      "grade": "D",
@@ -2148,10 +2159,17 @@
   "evaluations": [
    {
     "decision": {
+     "applicability": {
+      "model_applicable": false,
+      "note": "PD модели для этой группы не валидирована",
+      "out_of_population": [
+       "mass_address"
+      ]
+     },
      "next_steps": "Вы можете посмотреть причины решения и условия других продуктов",
      "outcome": "rejected",
      "policy_status": "demo_draft",
-     "policy_version": "demo-0.3.0",
+     "policy_version": "demo-0.5.0",
      "reasons": [
       "Руководитель компании дисквалифицирован"
      ]
@@ -2178,12 +2196,14 @@
      "log_revenue_12m": 17.265498104113323,
      "mass_address": true,
      "monthly_revenue": 2625000.000833333,
+     "net_monthly_cashflow": -23705.643333333544,
      "new_payment": "241264.97",
      "pti": 0.09191046473272685,
      "requested_rate": 0.28,
      "tax_debt_amount": 0.0,
      "thin_file": true,
-     "turnover_cv": 0.7945811067464007
+     "turnover_cv": 0.7945811067464007,
+     "turnover_to_revenue": 1.0500000003333332
     },
     "result": {
      "grade": "E",
@@ -2282,130 +2302,25 @@
   "evaluations": [
    {
     "decision": {
-     "approved_amount": "8000000.00",
-     "monthly_payment": "417003.20",
-     "next_steps": "Примите условия, чтобы перейти к подписанию",
-     "offer_features": {
-      "account_margin": 0.02140152789406824,
-      "account_suspended": false,
-      "app_date": "2026-10-19",
-      "arbitration_cases": 0.0,
-      "bankruptcy_case": false,
-      "bki_monthly_payment": 260000.0,
-      "business_age_years": 5.9986310746064335,
-      "current_overdue": false,
-      "declared_revenue_gap": 0.04879016403337747,
-      "director_disqualified": false,
-      "dpd30_count": 1.0,
-      "dpd90_count": 0,
-      "equity_ratio": 0.9827802746061064,
-      "has_bank_statement": true,
-      "has_financial_statements": true,
-      "in_liquidation": false,
-      "inquiries_30d": 0.0,
-      "legal_form": "ООО",
-      "log_revenue_12m": 18.11279596404701,
-      "mass_address": false,
-      "monthly_revenue": 6124999.9991666665,
-      "new_payment": "417003.20",
-      "pti": 0.11053113470891579,
-      "requested_rate": 0.225,
-      "tax_debt_amount": 410000.0,
-      "thin_file": false,
-      "turnover_cv": 0.10281952378709128
+     "applicability": {
+      "model_applicable": true,
+      "note": null,
+      "out_of_population": []
      },
-     "offer_scoring": {
-      "grade": "C",
-      "grade_name": "умеренно низкий",
-      "model_version": "scorecard-v1-20261019",
-      "pd": 0.01711,
-      "points": {
-       "account_margin": {
-        "avg_points": 34.23,
-        "bin": "(2%; 4%]",
-        "max_points": 60,
-        "points": 35
-       },
-       "arbitration_cases": {
-        "avg_points": 14.58,
-        "bin": "нет",
-        "max_points": 16,
-        "points": 16
-       },
-       "business_age_years": {
-        "avg_points": 19.35,
-        "bin": "(5.6; 11]",
-        "max_points": 44,
-        "points": 19
-       },
-       "dpd30_count": {
-        "avg_points": 21.0,
-        "bin": "да",
-        "max_points": 24,
-        "points": 0
-       },
-       "equity_ratio": {
-        "avg_points": 21.31,
-        "bin": "> 92%",
-        "max_points": 47,
-        "points": 47
-       },
-       "inquiries_30d": {
-        "avg_points": 5.01,
-        "bin": "нет",
-        "max_points": 7,
-        "points": 7
-       },
-       "log_revenue_12m": {
-        "avg_points": 14.87,
-        "bin": "> 66 млн ₽",
-        "max_points": 27,
-        "points": 27
-       },
-       "pti": {
-        "avg_points": 12.78,
-        "bin": "(0.094; 0.22]",
-        "max_points": 24,
-        "points": 14
-       },
-       "tax_debt_amount": {
-        "avg_points": 15.1,
-        "bin": "да",
-        "max_points": 20,
-        "points": 0
-       },
-       "turnover_cv": {
-        "avg_points": 12.18,
-        "bin": "≤ 0.2",
-        "max_points": 26,
-        "points": 26
-       }
-      },
-      "reasons": [
-       {
-        "detail": "Просрочки 30+ дней (число случаев): да",
-        "feature": "dpd30_count",
-        "points_below_avg": 21.0,
-        "text": "Были просрочки по кредитам"
-       },
-       {
-        "detail": "Налоговая недоимка: да",
-        "feature": "tax_debt_amount",
-        "points_below_avg": 15.1,
-        "text": "Есть налоговая задолженность"
-       }
-      ],
-      "score": 604
+     "capacity": {
+      "binding": "cashflow",
+      "cashflow_available": "-150763.03",
+      "cashflow_cover_min": 1.2,
+      "net_monthly_cashflow": 131084.35833333308,
+      "pti_available": "2190000.00"
      },
-     "outcome": "approved",
+     "next_steps": "Вы можете посмотреть причины решения и условия других продуктов",
+     "outcome": "rejected",
      "policy_status": "demo_draft",
-     "policy_version": "demo-0.3.0",
-     "product_id": "OBOR",
-     "rate": 22.5,
+     "policy_version": "demo-0.5.0",
      "reasons": [
-      "Запрошенные условия соответствуют правилам демо"
-     ],
-     "term_months": 24
+      "Денежный поток по счёту (поступления минус списания) с запасом покрытия 1.2 не позволяет принять такой платёж; даже минимальная сумма продукта не проходит"
+     ]
     },
     "features": {
      "account_margin": 0.02140152789406824,
@@ -2429,12 +2344,14 @@
      "log_revenue_12m": 18.11279596404701,
      "mass_address": false,
      "monthly_revenue": 6124999.9991666665,
+     "net_monthly_cashflow": 131084.35833333308,
      "new_payment": "417003.20",
      "pti": 0.11053113470891579,
      "requested_rate": 0.225,
      "tax_debt_amount": 410000.0,
      "thin_file": false,
-     "turnover_cv": 0.10281952378709128
+     "turnover_cv": 0.10281952378709128,
+     "turnover_to_revenue": 1.0499999998571428
     },
     "result": {
      "grade": "C",
@@ -2521,16 +2438,21 @@
     }
    }
   ],
-  "status": "approved"
+  "status": "rejected"
  },
  "young_ip": {
   "evaluations": [
    {
     "decision": {
+     "applicability": {
+      "model_applicable": true,
+      "note": null,
+      "out_of_population": []
+     },
      "next_steps": "Заявка ожидает проверки сотрудником",
      "outcome": "manual_review",
      "policy_status": "demo_draft",
-     "policy_version": "demo-0.3.0",
+     "policy_version": "demo-0.5.0",
      "reasons": [
       "Оценка риска или недостаточная кредитная история требуют проверки сотрудником"
      ]
@@ -2557,12 +2479,14 @@
      "log_revenue_12m": 15.299385247423029,
      "mass_address": false,
      "monthly_revenue": 367500.0,
+     "net_monthly_cashflow": 23376.720833333326,
      "new_payment": "115807.19",
      "pti": 0.3151216054421769,
      "requested_rate": 0.28,
      "tax_debt_amount": 0.0,
      "thin_file": true,
-     "turnover_cv": 0.3401682616256631
+     "turnover_cv": 0.3401682616256631,
+     "turnover_to_revenue": 1.05
     },
     "result": {
      "grade": "D",

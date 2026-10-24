@@ -3,9 +3,18 @@
 Это то, что вернули бы реальные системы банка и госсервисы, упрощённое до нужных кредитному
 процессу полей. Мок и настоящий адаптер обязаны отдавать одну и ту же форму: остальной код
 (конвейер, признаки, карточка сотрудника) знает только эти модели.
+
+Типы несут экономический смысл: суммы, платежи, остатки и счётчики неотрицательны, числа конечны.
+Отрицательный платёж по кредиту или бесконечная выручка не «странное значение», а ошибка данных,
+которая не должна улучшать решение. Проверки согласованности между полями и источниками лежат в validation.py.
 """
-from typing import Literal, Protocol
-from pydantic import BaseModel
+from typing import Annotated, Literal, Protocol
+from pydantic import BaseModel, Field, StringConstraints
+
+Money = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+Finite = Annotated[float, Field(allow_inf_nan=False)]
+Count = Annotated[int, Field(ge=0)]
+Month = Annotated[str, StringConstraints(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")]
 
 SOURCES = {
     "crm": {"label": "Клиентское досье банка", "internal": True},
@@ -46,13 +55,13 @@ class CrmDocuments(BaseModel):
 
 
 class CrmQuestionnaire(BaseModel):
-    declared_revenue: float
+    declared_revenue: Money
 
 
 class CrmLastRequest(BaseModel):
     product_id: str
-    amount: float
-    term_months: int
+    amount: Money
+    term_months: Annotated[int, Field(ge=1)]
     purpose: str
 
 
@@ -74,7 +83,7 @@ class EgrulStatus(BaseModel):
 
 
 class EgrulAddress(BaseModel):
-    region_code: int
+    region_code: Count
     region: str
     mass_registration: bool
 
@@ -96,33 +105,33 @@ class EgrulResponse(BaseModel):
     okved_section: str
     address: EgrulAddress
     director: EgrulDirector
-    founders_count: int
+    founders_count: Count
 
 
 # --- ФНС ---
 
 class FnsAmount(BaseModel):
     has: bool
-    amount: float
+    amount: Money
 
 
 class FnsStatements(BaseModel):
     year: int
-    revenue: float
-    net_profit: float
-    net_margin: float | None
-    total_assets: float | None
-    equity: float | None
-    liabilities: float | None
-    debt_ratio: float | None
-    equity_ratio: float | None
-    roa: float | None
-    current_ratio: float | None
+    revenue: Money
+    net_profit: Finite  # убыток допустим
+    net_margin: Finite | None
+    total_assets: Money | None
+    equity: Finite | None  # отрицательный капитал допустим и не обрезается
+    liabilities: Money | None
+    debt_ratio: Money | None
+    equity_ratio: Finite | None
+    roa: Finite | None
+    current_ratio: Money | None
 
 
 class FnsResponse(BaseModel):
     inn: str
-    employees: int
+    employees: Count
     tax_debt: FnsAmount
     tax_offence: FnsAmount
     account_suspended: bool
@@ -132,8 +141,8 @@ class FnsResponse(BaseModel):
 # --- Суды и Федресурс ---
 
 class CourtsArbitration(BaseModel):
-    cases: int
-    amount: float
+    cases: Count
+    amount: Money
 
 
 class CourtsBankruptcy(BaseModel):
@@ -149,9 +158,9 @@ class CourtsResponse(BaseModel):
 # --- Обороты по счёту ---
 
 class AbsMonth(BaseModel):
-    month: str
-    credit: float
-    debit: float
+    month: Month
+    credit: Money
+    debit: Money
 
 
 class AbsTurnoverResponse(BaseModel):
@@ -163,23 +172,23 @@ class AbsTurnoverResponse(BaseModel):
 # --- Бюро кредитных историй ---
 
 class BkiSummary(BaseModel):
-    obligations: int
-    total_balance: float
-    monthly_payment: float
-    dpd30_count: int
-    dpd90_count: int
-    max_dpd: int
+    obligations: Count
+    total_balance: Money
+    monthly_payment: Money
+    dpd30_count: Count
+    dpd90_count: Count
+    max_dpd: Count
     current_overdue: bool
-    inquiries_30d: int
+    inquiries_30d: Count
     thin_file: bool
 
 
 class BkiObligation(BaseModel):
     type: str
-    original_amount: float
-    balance: float
-    monthly_payment: float
-    months_left: int
+    original_amount: Money
+    balance: Money
+    monthly_payment: Money
+    months_left: Count
     open_date: str
 
 

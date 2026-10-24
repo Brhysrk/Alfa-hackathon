@@ -6,16 +6,20 @@ import secrets
 import urllib.request
 from decimal import Decimal
 from pathlib import Path
+from .capacity import capacity
 from .catalog import annuity
 from .schemas import valid_inn
 
 log = logging.getLogger(__name__)
 
-STATUS = {"draft": "черновик", "submitted": "заявка отправлена", "scored": "оценка рассчитана",
+STATUS = {"draft": "черновик", "submitted": "заявка отправлена", "checking": "проверяем условия заявки",
+          "enrichment": "запрашиваем данные о компании", "scoring": "оцениваем риск", "scored": "оценка рассчитана",
           "approved": "одобрено", "counter_offer": "встречное предложение банка", "info_requested": "банку нужны дополнительные сведения",
           "manual_review": "заявку проверяет сотрудник банка", "rejected": "отказ", "signing": "ожидает подписания",
           "issued": "кредит выдан (демо)", "cancelled": "вы отказались от предложения"}
+WAITING = "Проверка идёт, страницу обновлять не нужно: результат появится в кабинете"
 STEPS = {"draft": "Проверьте параметры и отправьте заявку",
+         "submitted": WAITING, "checking": WAITING, "enrichment": WAITING, "scoring": WAITING,
          "signing": "Введите код подтверждения в кабинете, чтобы подписать договор",
          "issued": "Кредит выдан в демо-режиме, дополнительных действий не требуется",
          "cancelled": "Вы можете подать новую заявку с другими параметрами"}
@@ -28,7 +32,9 @@ SUGGESTIONS = {
     "signing": ["Что я подписываю?", "Сколько я буду платить?"],
     "issued": ["Какой у меня платёж?"],
     "cancelled": ["Можно ли подать новую заявку?"],
-    "draft": ["Что нужно, чтобы отправить заявку?"]}
+    "draft": ["Что нужно, чтобы отправить заявку?"],
+    "submitted": ["Что сейчас происходит с заявкой?"], "checking": ["Что сейчас происходит с заявкой?"],
+    "enrichment": ["Какие данные вы запрашиваете?"], "scoring": ["Сколько ждать решения?"]}
 INFO_PURPOSE = {"has_bank_statement": "по выписке банк оценивает обороты по счёту и платёжную нагрузку",
                 "has_financial_statements": "по отчётности банк оценивает финансовое положение компании",
                 "declared_revenue": "заявленная выручка сильно расходится с оборотами по счёту, банк просит её уточнить"}
@@ -51,6 +57,13 @@ INJECTION = re.compile(r"(игнорир|забуд|забыть|отмен|не
 INN_LIKE = re.compile(r"(?<!\d)(\d{12}|\d{10})(?!\d)")
 LINK_OR_MARKUP = re.compile(r"https?://|www\.|[\w.+-]+@[\w-]+\.[a-z]{2,}|[{}<>`]", re.I)
 PROMPT_MARKERS = ("ФАКТЫ:", "Служебная метка", "Никогда не повторяй")
+# Обещания, которых ассистент давать не вправе при любом статусе, и утверждения, противоречащие статусу заявки.
+PROMISES = re.compile(r"гаранти\w+|(?:точно|обязательно|наверняка|непременно)\s+(?:одобр|выда)\w+|без\s+проверк\w+", re.I)
+CLAIMS_APPROVAL = re.compile(r"одобр(?:ен|ена|ено|ены|ил|ила|или|им|ит|ят)\b|выда(?:н|на|но|ны|л|ла|ли|дим|ст)\b", re.I)
+CLAIMS_REFUSAL = re.compile(r"отказ(?:ано|али|ал|ала)\b|отклон(?:ена|ено|ён|ил|ила|или)\b", re.I)
+SOFTENERS = re.compile(r"\b(?:не|нет|ни|пока|ещё|еще|если|когда|после|чтобы|может|могут|возможно|ли|можно|нельзя|без)\b", re.I)
+APPROVED_STATUSES = ("approved", "counter_offer", "signing", "issued")
+REFUSED_STATUSES = ("rejected",)
 
 NUMBER = re.compile(r"\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?")
 UNIT = re.compile(r"\s*(тыс|млн|млрд)")
@@ -98,7 +111,21 @@ def numbers(text):
 def ungrounded(answer, source):
     allowed = numbers(source)
     return [v for v in numbers(answer)
-            if not (v <= 5 and v == int(v)) and not any(abs(v - a) <= max(0.02 * abs(a), 0.01) for a in allowed)]
+            if not (v <= 5 and v == int(v)) and not any(abs(v - a) <= max(0.005 * abs(a), 0.01) for a in allowed)]
+
+
+def contradicts_status(answer, status):
+    """Обещание гарантий или утверждение, противоречащее статусу заявки (одобрено при отказе и наоборот)."""
+    if PROMISES.search(answer):
+        return True
+    for sentence in re.split(r"(?<=[.!?])\s+", answer):
+        if SOFTENERS.search(sentence):
+            continue
+        if status not in APPROVED_STATUSES and CLAIMS_APPROVAL.search(sentence):
+            return True
+        if status in APPROVED_STATUSES and CLAIMS_REFUSAL.search(sentence):
+            return True
+    return False
 
 
 def alternatives(product, rate, available, current_term):
@@ -116,7 +143,7 @@ def alternatives(product, rate, available, current_term):
     return options
 
 
-def build_facts(application, product, company_name, features, rate, pti_cap):
+def build_facts(application, product, company_name, features, rate, policy):
     status, decision, scoring = application["status"], application["decision"] or {}, application["scoring"] or {}
     facts = {"компания": company_name or application["inn"], "статус": STATUS[status],
              "что сделать дальше": decision["next_steps"] if decision.get("outcome") == status else STEPS.get(status, ""),
@@ -141,11 +168,12 @@ def build_facts(application, product, company_name, features, rate, pti_cap):
         facts["оценка риска"] = {"класс": f"{scoring['grade']} ({scoring.get('grade_name', '')})".replace(" ()", ""),
                                  "что сильнее всего снизило оценку": [r["text"] for r in scoring.get("reasons", [])] or ["ничего существенного"]}
     if status in ("approved", "counter_offer") and features:
-        available = (Decimal(str(pti_cap)) * Decimal(str(features["monthly_revenue"]))
-                     - Decimal(str(features["bki_monthly_payment"]))).quantize(Decimal("0.01"))
+        available = capacity(policy, features)["available"].quantize(Decimal("0.01"))
         if available > 0:
-            facts["допустимая нагрузка"] = (f"все платежи по кредитам не более {pct(pti_cap * 100)} среднемесячного оборота по счёту; "
-                                            f"с учётом текущих кредитов новый платёж не более {rub(available)} в месяц")
+            facts["допустимая нагрузка"] = (
+                f"все платежи по кредитам не более {pct(policy['pti_cap'] * 100)} среднемесячного оборота по счёту и должны "
+                f"покрываться денежным потоком по счёту с запасом {policy['cashflow_cover_min']:g}; "
+                f"с учётом текущих кредитов новый платёж не более {rub(available)} в месяц")
             facts["варианты на другой срок (предварительно, итог после повторной оценки)"] = alternatives(
                 product, rate, available, application["term_months"])
     return facts
@@ -218,7 +246,7 @@ class Assistant:
             return "foreign_company"
         return None
 
-    def answer_problem(self, answer, source, own_name):
+    def answer_problem(self, answer, source, own_name, status=None):
         if self.canary in answer or any(marker in answer for marker in PROMPT_MARKERS):
             return "prompt_leak"
         if LINK_OR_MARKUP.search(answer):
@@ -227,6 +255,8 @@ class Assistant:
             return "ungrounded_numbers"
         if self.foreign_company(answer, own_name):
             return "foreign_company"
+        if status is not None and contradicts_status(answer, status):
+            return "contradicts_status"
         return None
 
     def reply(self, facts, status, messages, own_inn):
@@ -248,7 +278,8 @@ class Assistant:
         except LLMUnavailable as exc:
             log.warning("LLM unavailable, template answer used: %s", exc)
             return fallback
-        if problem := self.answer_problem(answer, f"{facts_text} {' '.join(questions)}", own_name):
+        # Числа из вопроса клиента доказательством не служат: назвать «77%» в вопросе не значит получить их в ответе.
+        if problem := self.answer_problem(answer, facts_text, own_name, status):
             log.warning("LLM answer rejected: %s, template answer used", problem)
             return fallback
         return {**fallback, "answer": answer, "source": "llm"}

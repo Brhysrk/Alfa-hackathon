@@ -42,8 +42,10 @@ def test_full_lifecycle_and_restart(settings):
 
 
 def test_all_real_personas_and_catalog(settings):
-    expected = {"ideal": "approved", "greedy": "counter_offer", "nodocs": "info_requested", "delinquent": "rejected",
-        "liquidation": "rejected", "young_ip": "manual_review", "taxdebt": "approved", "investment": "approved",
+    # Исходы по политике demo-0.5.0 (запас покрытия потоком 1,2): ideal и investment просят больше, чем выдерживает
+    # денежный поток, greedy и taxdebt не покрывают платёж даже минимальной суммой.
+    expected = {"ideal": "counter_offer", "greedy": "rejected", "nodocs": "info_requested", "delinquent": "rejected",
+        "liquidation": "rejected", "young_ip": "manual_review", "taxdebt": "rejected", "investment": "counter_offer",
         "seasonal": "manual_review", "shell": "rejected", "borderline": "manual_review", "inconsistent": "info_requested"}
     with TestClient(create_app(settings)) as c:
         assert {p["id"] for p in c.get('/products').json()} == {"OBOR", "INV", "OVD", "EXP"}
@@ -56,6 +58,7 @@ def test_all_real_personas_and_catalog(settings):
                 d = result["decision"]
                 assert Decimal(d["approved_amount"]) < Decimal(result["amount"])
                 assert d["offer_features"]["pti"] <= .4 + 1e-12
+                assert d["cashflow_coverage"] >= d["capacity"]["cashflow_cover_min"] - 1e-9  # покрытие потоком не ниже политики
                 assert Decimal(d["monthly_payment"]) == annuity(d["approved_amount"], Decimal(str(d["rate"])) / 100, d["term_months"])
                 assert d["offer_scoring"]["model_version"] == result["scoring"]["model_version"]
                 cancelled = c.post(url+'/decline', headers=h).json()

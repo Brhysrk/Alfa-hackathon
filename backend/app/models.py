@@ -79,7 +79,7 @@ class SourceResponse(Base):
     application_id: Mapped[str] = mapped_column(ForeignKey("applications.id"), index=True)
     source: Mapped[str] = mapped_column(String(20))
     attempt: Mapped[int]
-    status: Mapped[str] = mapped_column(String(20))  # ok | timeout | unavailable | not_found
+    status: Mapped[str] = mapped_column(String(20))  # ok | timeout | unavailable | not_found | error | invalid | invalidated
     request: Mapped[dict] = mapped_column(JSON)
     response: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     error: Mapped[str | None] = mapped_column(String(500), nullable=True)
@@ -102,11 +102,28 @@ class PipelineStep(Base):
 
 
 class Consent(Base):
-    """Согласие клиента на запрос в бюро кредитных историй."""
+    """Согласие клиента на запрос в бюро кредитных историй: версия, текст и его хеш на момент согласия."""
     __tablename__ = "consents"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
     application_id: Mapped[str] = mapped_column(ForeignKey("applications.id"), index=True)
     owner_id: Mapped[str] = mapped_column(String(80))
     kind: Mapped[str] = mapped_column(String(20))
     text_version: Mapped[str] = mapped_column(String(20))
+    text: Mapped[str] = mapped_column(String(1000), default="")
+    text_sha256: Mapped[str] = mapped_column(String(64), default="")
     given_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class PipelineRun(Base):
+    """Кто сейчас ведёт заявку по конвейеру. Запись есть только у активного запуска.
+
+    owner — экземпляр сервиса, heartbeat_at — аренда: чужой живой запуск нельзя перехватить, а упавший
+    (аренда истекла) можно. rerun — пока шёл запуск, пришла новая версия данных (например ответ на дозапрос)
+    и после его завершения нужен ещё один проход.
+    """
+    __tablename__ = "pipeline_runs"
+    application_id: Mapped[str] = mapped_column(ForeignKey("applications.id"), primary_key=True)
+    run_id: Mapped[str] = mapped_column(String(36))
+    owner: Mapped[str] = mapped_column(String(36))
+    heartbeat_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    rerun: Mapped[bool] = mapped_column(default=False)

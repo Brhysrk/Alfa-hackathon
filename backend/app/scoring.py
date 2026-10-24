@@ -1,6 +1,8 @@
+import hashlib
 import importlib.util
 import json
 import math
+from decimal import Decimal
 from pathlib import Path
 from threading import RLock
 from .catalog import annuity
@@ -31,6 +33,7 @@ class ScorecardAdapter:
     def __init__(self, settings, catalog):
         self.settings, self.catalog = settings, catalog
         self.model = self.builder = None
+        self.model_sha256 = None
         self._lock = RLock()
 
     def score(self, application):
@@ -40,9 +43,11 @@ class ScorecardAdapter:
                 if self.model is None:
                     path = Path(self.settings.ml_scoring_dir)
                     builder = load_module("alfa_ml_features", path / "features.py").build_features
-                    model = load_module("alfa_ml_scorer", path / "scorer.py").Scorecard.load()
+                    scorer = load_module("alfa_ml_scorer", path / "scorer.py")
+                    model = scorer.Scorecard.load()
                     if {f["name"] for f in model.features} != FEATURES:
                         raise ValueError("Unexpected model features")
+                    self.model_sha256 = hashlib.sha256(Path(scorer.DEFAULT_PATH).read_bytes()).hexdigest()
                     self.builder, self.model = builder, model
             snapshot = getattr(application, "snapshot", None)
             if snapshot is None or snapshot.missing():
@@ -55,7 +60,8 @@ class ScorecardAdapter:
                 "app_date": self.settings.demo_date, "product_id": product_id,
                 "amount": float(application.amount), "term_m": application.term_months, "purpose": application.purpose,
                 "requested_rate": float(rate), "new_payment": float(payment), "greedy_request": False, "is_demo": True}
-            tables, documents = build_tables(snapshot, row_input, getattr(application, "provided_info", {}))
+            internal = Decimal(str(getattr(application, "internal_monthly_payment", 0) or 0))
+            tables, documents = build_tables(snapshot, row_input, getattr(application, "provided_info", {}), float(internal))
             if len(tables["turnover"]) != 12 or tables["turnover"]["month"].nunique() != 12:
                 raise ValueError("Expected 12 unique turnover months")
             row = self.builder(tables).iloc[0]
@@ -73,13 +79,22 @@ class ScorecardAdapter:
                 features[key] = bool(row[key])
             gap = row["declared_revenue_gap"]
             bki = tables["bki"].iloc[0]
+            turnover = tables["turnover"]
+            reported = float(tables["financials"].iloc[0].revenue)
+            credit = float(turnover.credit_turnover.sum())
             features.update({"declared_revenue_gap": None if pd.isna(gap) else float(gap),
                 "has_bank_statement": documents["has_bank_statement"],
                 "has_financial_statements": documents["has_financial_statements"],
                 "legal_form": str(row.legal_form), "dpd90_count": int(bki.dpd90_count),
-                "monthly_revenue": float(tables["turnover"].credit_turnover.sum()) / 12,
+                "monthly_revenue": credit / 12,
+                # приближение доступного потока: поступления минус списания по счёту (не CFADS), см. capacity.py
+                "net_monthly_cashflow": (credit - float(turnover.debit_turnover.sum())) / 12,
+                "turnover_to_revenue": credit / reported if reported > 0 else None,
+                # обязательства: БКИ плюс собственные принятые и выданные кредиты
                 "bki_monthly_payment": float(bki.bki_monthly_payment),
                 "new_payment": str(payment), "requested_rate": float(rate), "app_date": self.settings.demo_date})
+            if internal > 0:
+                features["internal_monthly_payment"] = float(internal)
             json.dumps([features, result], allow_nan=False)
             return features, result
         except (OSError, ValueError, TypeError, KeyError, AttributeError, ImportError, ArithmeticError) as exc:

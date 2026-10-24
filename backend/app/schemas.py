@@ -96,11 +96,14 @@ class ApplicationOut(BaseModel):
     events: list[EventOut]
     info_request: dict | None = None
     signing_code: str | None = None
+    consent_required: bool = False
     steps: list[StepOut] = []
 
 
 class AdditionalInfo(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    # Нужен только старым заявкам без согласия на запрос в БКИ.
+    consent_bki: bool | None = Field(default=None, strict=True)
     has_bank_statement: bool | None = Field(default=None, strict=True)
     has_financial_statements: bool | None = Field(default=None, strict=True)
     declared_revenue: Annotated[Decimal, Field(gt=0, le=1_000_000_000_000, decimal_places=2)] | None = None
@@ -151,10 +154,14 @@ class BankDecision(BaseModel):
     term_months: int | None = Field(default=None, strict=True, ge=1, le=120)
     rate: Annotated[Decimal, Field(gt=0, le=100, decimal_places=4)] | None = None
     info_request: InfoRequest | None = None
+    # Основание для одобрения заявки вне популяции модели (массовый адрес): сохраняется в аудите решения.
+    population_exception: str | None = Field(default=None, max_length=1000)
 
     @model_validator(mode="after")
     def outcome_fields(self):
         terms = (self.approved_amount, self.term_months, self.rate)
+        if self.population_exception and self.outcome not in ("approved", "counter_offer"):
+            raise ValueError("Основание исключения указывается только при одобрении или встречном предложении")
         if self.outcome in ("approved", "counter_offer"):
             if any(v is None for v in terms) or self.info_request is not None:
                 raise ValueError("Предложение требует сумму, срок и ставку, без дозапроса")
