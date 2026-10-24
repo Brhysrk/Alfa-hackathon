@@ -189,6 +189,20 @@ COLLECTION = {
                                 "заявок не валидирована, основание сохраняется в аудите решения.")]}]}
 
 
+def number_requests(collection):
+    """Имена запросов уникальны во всей коллекции: `setNextRequest(name)` при полном запуске ищет запрос по имени среди
+    всех папок и выбрал бы последнее совпадение, поэтому повторяющееся имя опроса уводило бы в чужую папку."""
+    for folder in collection["item"]:
+        prefix = folder["name"].split(".")[0]
+        for number, item in enumerate(folder["item"], 1):
+            item["name"] = f"{prefix}{number}. {item['name']}"
+    names = [item["name"] for folder in collection["item"] for item in folder["item"]]
+    assert len(names) == len(set(names)), "request names must be unique"
+
+
+number_requests(COLLECTION)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="Fail if the saved collection differs from this script")

@@ -14,7 +14,8 @@ const SOURCES = [
     title: 'ЕГРЮЛ / ЕГРИП',
     fields: {
       status: ['Статус', (v) => v, (v) => v !== 'Действует'],
-      registered_at: ['Дата регистрации', (v) => new Date(v).toLocaleDateString('ru-RU'), (v, asOf) => monthsSince(v, asOf) < 12],
+      registered_at: ['Дата регистрации', (v) => new Date(v).toLocaleDateString('ru-RU'), (v, row) => Number(row?.business_age_months) < 12],
+      business_age_months: ['Возраст бизнеса, мес. (на дату оценки)', (v) => Number(v).toLocaleString('ru-RU')],
       okved: ['Основной ОКВЭД'],
       region: ['Регион'],
       liquidation: ['Ликвидация', (v) => (v ? 'Да' : 'Нет'), (v) => v === true],
@@ -133,7 +134,6 @@ export default function BankApplicationPage({ id, catalog, onReloadCatalog, onBa
   }
 
   const product = catalog.products[app.product_id];
-  const asOf = app.created_at; // «молодой бизнес» считается на дату заявки, а не на сегодняшнюю
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-10">
@@ -159,6 +159,7 @@ export default function BankApplicationPage({ id, catalog, onReloadCatalog, onBa
           </Card>
 
           <Card title="Скоринг">
+            <OutOfPopulation applicability={app.decision?.applicability} />
             {app.scoring ? <Scoring scoring={app.scoring} /> : <p className="text-alfa-gray-500">Скоринг ещё не рассчитан.</p>}
           </Card>
 
@@ -166,7 +167,7 @@ export default function BankApplicationPage({ id, catalog, onReloadCatalog, onBa
             {app.enrichment ? (
               <div className="grid gap-4 md:grid-cols-3">
                 {SOURCES.map((source) => (
-                  <Source key={source.key} source={source} data={app.enrichment[source.key]} asOf={asOf} />
+                  <Source key={source.key} source={source} data={app.enrichment[source.key]} />
                 ))}
               </div>
             ) : (
@@ -232,6 +233,18 @@ export default function BankApplicationPage({ id, catalog, onReloadCatalog, onBa
 }
 
 // --- Применимость модели ---
+
+// Метка рядом с баллом в любом статусе: ручное решение или основание исключения не делают PD валидированной.
+function OutOfPopulation({ applicability }) {
+  if (!applicability || applicability.model_applicable !== false) return null;
+  const factors = (applicability.out_of_population ?? []).map((k) => OUT_OF_POPULATION[k] ?? k).join(', ');
+  return (
+    <p role="note" className="mb-4 rounded-xl bg-amber-100 px-4 py-3 text-sm text-amber-950 dark:bg-amber-500/15 dark:text-amber-100">
+      <span className="font-semibold">PD не валидирована: заявка вне популяции модели</span>
+      {factors && ` (${factors.toLowerCase()})`}. Балл и грейд нельзя считать надёжной оценкой, даже если решение уже принято.
+    </p>
+  );
+}
 
 const OUT_OF_POPULATION = {
   mass_address: 'Массовый адрес регистрации',
@@ -377,7 +390,10 @@ function DecisionForm({ app, product, catalog, onReloadCatalog, onDecided }) {
   const [outcome, setOutcome] = useState(suspended ? 'info_requested' : 'approved');
   const [amount, setAmount] = useState(requested);
   const [term, setTerm] = useState(app.term_months);
-  const [rate, setRate] = useState(baseRate);
+  // Ставка по умолчанию берётся из актуального продукта при каждом рендере: каталог мог загрузиться уже после
+  // открытия формы. Своё значение хранится, только если его ввёл сотрудник (встречное предложение).
+  const [customRate, setRate] = useState(null);
+  const rate = customRate ?? baseRate;
   const [infoKeys, setInfoKeys] = useState([INFO_FIELDS[0].key]);
   const [infoMessage, setInfoMessage] = useState('Подтвердите, пожалуйста, сведения о компании');
   const [reasons, setReasons] = useState(REASON_TEMPLATES[suspended ? 'info_requested' : 'approved']);
@@ -396,11 +412,11 @@ function DecisionForm({ app, product, catalog, onReloadCatalog, onDecided }) {
       const min = Number(product?.min_amount || 0);
       setAmount(Math.max(min, Math.floor((requested * 0.6) / 50000) * 50000));
       setTerm(app.term_months);
-      setRate(baseRate);
+      setRate(null);
     } else {
       setAmount(requested);
       setTerm(app.term_months);
-      setRate(baseRate);
+      setRate(null);
     }
   }
 
@@ -409,7 +425,9 @@ function DecisionForm({ app, product, catalog, onReloadCatalog, onDecided }) {
 
   function validate() {
     const e = {};
-    if (withTerms && !catalogReady) e.catalog = 'Каталог продуктов не загружен: ставка неизвестна';
+    if (withTerms && (!catalogReady || !(Number(outcome === 'approved' ? baseRate : rate) > 0))) {
+      e.catalog = 'Каталог продуктов не загружен: ставка неизвестна';
+    }
     if (withTerms && needsBasis && exception.trim().length < EXCEPTION_MIN) {
       e.population_exception = `Опишите основание исключения, не короче ${EXCEPTION_MIN} символов`;
     }
@@ -453,7 +471,7 @@ function DecisionForm({ app, product, catalog, onReloadCatalog, onDecided }) {
     if (withTerms) {
       body.approved_amount = Number(amount).toFixed(2);
       body.term_months = Number(term);
-      body.rate = Number(rate);
+      body.rate = Number(outcome === 'approved' ? baseRate : rate);
       if (needsBasis) body.population_exception = exception.trim();
     }
     if (outcome === 'info_requested') {
@@ -532,7 +550,7 @@ function DecisionForm({ app, product, catalog, onReloadCatalog, onDecided }) {
           <NumberField label="Сумма, ₽" value={amount} onChange={setAmount} error={errors.approved_amount} grouped />
           <div className="grid grid-cols-2 gap-3">
             <NumberField label="Срок, мес." value={term} onChange={setTerm} error={errors.term_months} />
-            <NumberField label="Ставка, %" value={rate} onChange={setRate} error={errors.rate} decimal />
+            <NumberField label="Ставка, %" value={rate ?? ''} onChange={setRate} error={errors.rate} decimal />
           </div>
           <p className="rounded-xl bg-alfa-gray-50 px-4 py-3 text-sm">
             Платёж в месяц: <span className="font-semibold">{formatRub(payment)}</span>
@@ -809,7 +827,7 @@ function Big({ label, value, small = false }) {
   );
 }
 
-function Source({ source, data, asOf }) {
+function Source({ source, data }) {
   if (!data) return null;
   return (
     <div className="rounded-2xl bg-alfa-gray-50 p-4 min-w-0">
@@ -817,7 +835,7 @@ function Source({ source, data, asOf }) {
       <dl className="mt-3 space-y-2 text-sm">
         {Object.entries(data).map(([key, value]) => {
           const [label, format = (v) => String(v), isRisk = () => false] = source.fields[key] || [key];
-          const risk = isRisk(value, asOf);
+          const risk = isRisk(value, data);
           return (
             <div key={key}>
               <dt className="text-alfa-gray-500">{label}</dt>
@@ -872,12 +890,7 @@ function TextArea({ label, value, onChange, rows = 3, error }) {
 
 // --- Вспомогательное ---
 
-// Месяцев между регистрацией и датой заявки: подсветка «молодой бизнес» не зависит от сегодняшней даты.
-function monthsSince(dateStr, asOf) {
-  const d = new Date(dateStr);
-  const ref = asOf ? new Date(asOf) : new Date();
-  return (ref.getFullYear() - d.getFullYear()) * 12 + (ref.getMonth() - d.getMonth());
-}
+
 
 // Коэффициент покрытия без знака процента: 1,2.
 function ratio(value) {

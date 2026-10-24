@@ -229,7 +229,7 @@ function changes(saved, terms) {
 
 // После потерянного ответа на создание: свой черновик с теми же условиями, созданный только что.
 async function findLostDraft(terms) {
-  const recent = await listApplications({ limit: 5 });
+  const recent = await listApplications({ limit: 20 });
   return (
     recent.find(
       (a) =>

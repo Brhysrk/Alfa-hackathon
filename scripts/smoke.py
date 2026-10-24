@@ -168,10 +168,11 @@ else:
     call(bank_path, 'POST', body)
 call(bank_path, 'POST', body, expected=409)
 assert call('/bank' + manual_url)['reviews'][0]['comment'] == body['comment']
+assert call('/bank' + manual_url)['decision']['applicability']['model_applicable'] is True
 token = client_token
 public = call(manual_url)
 assert public['decision']['approved_amount'] == '100000.00'
-assert public['decision']['applicability']['model_applicable'] is True
+assert 'applicability' not in public['decision'] and 'audit' not in public['decision']  # internal fields stay with the bank
 assert body['comment'] not in json.dumps(public, ensure_ascii=False)
 assert call(manual_url + '/accept', 'POST')['status'] == 'signing'
 assert call(manual_url + '/sign', 'POST', {'code': '1234'})['status'] == 'issued'

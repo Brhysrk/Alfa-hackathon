@@ -4,15 +4,15 @@ import { shouldPoll } from '../api/statuses';
 import StatusBadge from '../components/StatusBadge';
 import { navigate } from '../router';
 import { formatDateTime, formatMonths, formatRub } from '../utils/format';
+import { loadRange } from '../utils/pagination';
 
-const PAGE = 20; // столько заявок сервер отдаёт за раз, дальше «Показать ещё»
-const MAX_PAGE = 100; // предел limit на сервере
+const PAGE = 20; // столько заявок кабинет подгружает за раз, дальше «Показать ещё»
 const POLL_MS = 4000;
 
-// Свежая первая страница поверх уже загруженных: заявки с тем же id обновляются на месте, остальные остаются.
-function merge(current, fresh) {
-  const ids = new Set(fresh.map((a) => a.id));
-  return [...fresh, ...current.filter((a) => !ids.has(a.id))].sort((a, b) => b.created_at.localeCompare(a.created_at));
+// Добавляет следующую порцию к списку, не дублируя уже показанные заявки.
+function append(current, next) {
+  const known = new Set(current.map((a) => a.id));
+  return [...current, ...next.filter((a) => !known.has(a.id))];
 }
 
 // Главная клиента: заявки с сервера порциями и подсказка, что делать дальше по каждой.
@@ -58,14 +58,12 @@ export default function ApplicationsPage({ company }) {
     let timer;
     async function tick() {
       try {
-        const fresh = await listApplications({ limit: Math.min(MAX_PAGE, Math.max(PAGE, loaded.current)) });
+        // Обновляется вся открытая часть списка, в том числе записи после сотой: иначе их статусы устаревали бы.
+        const fresh = await loadRange((page) => listApplications(page), Math.max(PAGE, loaded.current));
         if (alive) {
           setRefreshError('');
-          setState((prev) => {
-            const applications = merge(prev.applications ?? [], fresh);
-            loaded.current = applications.length;
-            return { ...prev, applications };
-          });
+          loaded.current = fresh.length;
+          setState((prev) => ({ ...prev, applications: fresh }));
         }
       } catch (e) {
         if (alive) setRefreshError(e.message);
@@ -84,7 +82,7 @@ export default function ApplicationsPage({ company }) {
     try {
       const next = await listApplications({ limit: PAGE, offset: state.applications.length });
       loaded.current += next.length;
-      setState((prev) => ({ ...prev, applications: merge(prev.applications, next), more: next.length === PAGE }));
+      setState((prev) => ({ ...prev, applications: append(prev.applications, next), more: next.length === PAGE }));
       setRefreshError('');
     } catch (e) {
       setRefreshError(e.message);

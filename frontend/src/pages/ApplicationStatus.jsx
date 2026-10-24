@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   getApplication,
+  submitApplication,
   continueApplication,
   retryApplication,
   sendInfo,
@@ -258,8 +259,10 @@ function StepDot({ state, pulse }) {
 function Outcome({ app, onChange, onBack, onProducts, consentText }) {
   const d = app.decision;
   if (app.next_action === 'retry_check') return <RetryCheck app={app} onChange={onChange} consentText={consentText} />;
-  if (app.next_action === 'submit') return <DraftPanel app={app} />;
-  if (app.consent_required && CONTINUABLE.includes(app.status)) return <ContinuePanel app={app} onChange={onChange} consentText={consentText} />;
+  if (app.next_action === 'submit') return <DraftPanel app={app} onChange={onChange} consentText={consentText} />;
+  if ((app.consent_required || app.recalculation_required) && CONTINUABLE.includes(app.status)) {
+    return <ContinuePanel app={app} onChange={onChange} consentText={consentText} />;
+  }
   if (app.next_action === 'accept_or_decline') {
     return app.status === 'counter_offer' ? (
       <Offer app={app} onChange={onChange} title="Сравните условия" compare />
@@ -518,7 +521,45 @@ function InfoRequest({ app, onChange, consentText }) {
 }
 
 // Черновик: заявка создана, но не отправлена. Править и отправлять её удобнее в форме, она открывается с условиями черновика.
-function DraftPanel({ app }) {
+function DraftPanel({ app, onChange, consentText }) {
+  const [agree, setAgree] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  // Заявка прошлой версии (`scored`): оценка рассчитана, но решения нет. Править её нельзя (PATCH только у черновика),
+  // отправить на пересчёт с согласием можно: сервер это разрешает.
+  if (app.status === 'scored') {
+    async function resubmit() {
+      setError('');
+      setLoading(true);
+      try {
+        onChange(await submitApplication(app.id, { consent: agree }));
+      } catch (e) {
+        setError(e.message);
+      } finally {
+        setLoading(false);
+      }
+    }
+    return (
+      <Panel>
+        <h2 className="text-xl font-bold">Заявку нужно отправить заново</h2>
+        <p className="mt-2">
+          Заявка создана в прошлой версии кабинета: оценка есть, а решения и согласия на запрос кредитной истории нет. Условия изменить
+          нельзя, но можно отправить заявку на пересчёт или подать новую с теми же параметрами.
+        </p>
+        <ConsentCheckbox text={consentText} checked={agree} onChange={setAgree} />
+        {error && <ErrorBox>{error}</ErrorBox>}
+        <div className="mt-6 flex flex-wrap gap-3">
+          <button onClick={resubmit} disabled={loading || !agree} className={primaryButton}>
+            {loading ? 'Отправляем…' : 'Отправить на пересчёт'}
+          </button>
+          <button onClick={() => navigate(newApplicationPath(app))} className={secondaryButton}>
+            Подать новую заявку с теми же параметрами
+          </button>
+        </div>
+      </Panel>
+    );
+  }
   return (
     <Panel>
       <h2 className="text-xl font-bold">Заявка ещё не отправлена</h2>
@@ -536,6 +577,7 @@ function DraftPanel({ app }) {
 // Заявка прошлой версии: условия выданы без согласия на запрос в БКИ и без снимка данных. Согласие задним числом
 // не создаётся, поэтому клиент даёт его сейчас, банк собирает данные заново и пересчитывает условия.
 function ContinuePanel({ app, onChange, consentText }) {
+  const needsConsent = app.consent_required;
   const [agree, setAgree] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -544,7 +586,7 @@ function ContinuePanel({ app, onChange, consentText }) {
     setError('');
     setLoading(true);
     try {
-      onChange(await continueApplication(app.id, { consent: agree }));
+      onChange(await continueApplication(app.id, { consent: needsConsent && agree }));
     } catch (e) {
       setError(e.message);
     } finally {
@@ -556,15 +598,16 @@ function ContinuePanel({ app, onChange, consentText }) {
     <Panel>
       <h2 className="text-xl font-bold">Заявку нужно обновить</h2>
       <p className="mt-2">
-        Заявка создана в прошлой версии кабинета: на неё не давалось согласие на запрос кредитной истории, а условия
-        рассчитаны по прежним правилам. Чтобы продолжить, подтвердите согласие: банк заново соберёт данные и пересчитает
-        условия. Выданные ранее условия до этого принять нельзя.
+        {needsConsent
+          ? 'Заявка создана в прошлой версии кабинета: на неё не давалось согласие на запрос кредитной истории, а условия рассчитаны по прежним правилам. Чтобы продолжить, подтвердите согласие: банк заново соберёт данные и пересчитает условия.'
+          : 'Условия по заявке рассчитаны по прежним правилам банка. Согласие на запрос кредитной истории у вас уже есть: банк пересчитает условия на сохранённых данных, новое согласие не нужно.'}{' '}
+        Выданные ранее условия до этого принять нельзя.
       </p>
-      <ConsentCheckbox text={consentText} checked={agree} onChange={setAgree} />
+      {needsConsent && <ConsentCheckbox text={consentText} checked={agree} onChange={setAgree} />}
       {error && <ErrorBox>{error}</ErrorBox>}
       <div className="mt-6 flex flex-wrap gap-3">
-        <button onClick={proceed} disabled={loading || !agree} className={primaryButton}>
-          {loading ? 'Обновляем…' : 'Дать согласие и обновить условия'}
+        <button onClick={proceed} disabled={loading || (needsConsent && !agree)} className={primaryButton}>
+          {loading ? 'Обновляем…' : needsConsent ? 'Дать согласие и обновить условия' : 'Пересчитать условия'}
         </button>
         <button onClick={() => navigate(newApplicationPath(app))} className={secondaryButton}>
           Подать новую заявку с теми же параметрами
@@ -595,6 +638,20 @@ function Signing({ app, onChange }) {
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [declining, setDeclining] = useState(false);
+
+  // Принятое, но не подписанное предложение занимает лимит клиента: отказ до подписания его освобождает.
+  async function decline() {
+    setError('');
+    setDeclining(true);
+    try {
+      onChange(await declineOffer(app.id));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setDeclining(false);
+    }
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -639,6 +696,12 @@ function Signing({ app, onChange }) {
         </button>
       </form>
       {error && <ErrorBox>{error}</ErrorBox>}
+      <p className="mt-6 text-sm text-alfa-gray-500">
+        Пока договор не подписан, предложение занимает ваш кредитный лимит. Если оно больше не нужно, откажитесь, и лимит освободится.
+      </p>
+      <button onClick={decline} disabled={declining || loading} className={secondaryButton + ' mt-3'}>
+        {declining ? 'Отказываемся…' : 'Отказаться от предложения'}
+      </button>
     </Panel>
   );
 }

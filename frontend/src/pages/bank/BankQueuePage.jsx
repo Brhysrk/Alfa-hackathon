@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { bankListApplications } from '../../api/client';
 import StatusBadge, { GradeBadge } from '../../components/StatusBadge';
 import { formatDateTime, formatMonths, formatRub } from '../../utils/format';
+import { loadRange } from '../../utils/pagination';
 
 const POLL_MS = 3000;
 const PAGE = 20; // за один запрос; дальше «Показать ещё»
@@ -88,15 +89,15 @@ function QueueList({ tab, products, onOpen }) {
     let alive = true;
     let timer;
     let first = true;
-    // Каждый опрос заново читает уже открытую часть списка (первые N заявок): решённая заявка уходит из вкладки,
-    // новая появляется сверху. Если N больше предела сервера, список сворачивается до первой сотни.
+    // Каждый опрос заново читает всю уже открытую часть списка (первые N заявок, несколькими запросами, если N больше
+    // предела сервера): решённая заявка уходит из вкладки, новая появляется сверху, открытые страницы не сворачиваются.
     async function tick() {
       try {
-        const limit = first ? PAGE : Math.min(MAX_PAGE, Math.max(PAGE, loaded.current));
-        const list = await bankListApplications({ status, limit });
+        const count = first ? PAGE : Math.max(PAGE, loaded.current);
+        const list = await loadRange((page) => bankListApplications({ status, ...page }), count);
         if (alive) {
           loaded.current = list.length;
-          setState({ items: list, more: list.length === limit, error: '' });
+          setState({ items: list, more: list.length === count, error: '' });
           first = false;
         }
       } catch (e) {
