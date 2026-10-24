@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { bankGetApplication, bankDecide, fieldErrors } from '../../api/client';
+import { useEffect, useRef, useState } from 'react';
+import { bankGetApplication, bankDecide, bankRefreshData, fieldErrors } from '../../api/client';
 import { STAGES, statusLabel } from '../../api/statuses';
 import StatusBadge, { GradeBadge } from '../../components/StatusBadge';
 import { formatDateTime, formatMonths, formatRate, formatRub, formatTime, monthlyPayment } from '../../utils/format';
@@ -14,7 +14,7 @@ const SOURCES = [
     title: 'ЕГРЮЛ / ЕГРИП',
     fields: {
       status: ['Статус', (v) => v, (v) => v !== 'Действует'],
-      registered_at: ['Дата регистрации', (v) => new Date(v).toLocaleDateString('ru-RU'), (v) => monthsSince(v) < 12],
+      registered_at: ['Дата регистрации', (v) => new Date(v).toLocaleDateString('ru-RU'), (v, asOf) => monthsSince(v, asOf) < 12],
       okved: ['Основной ОКВЭД'],
       region: ['Регион'],
       liquidation: ['Ликвидация', (v) => (v ? 'Да' : 'Нет'), (v) => v === true],
@@ -61,6 +61,9 @@ const INFO_FIELDS = [
   { key: 'declared_revenue', label: 'Уточнённая годовая выручка, ₽', type: 'number' },
 ];
 
+// Минимальная длина основания для одобрения заявки вне популяции модели (как в политике backend).
+const EXCEPTION_MIN = 20;
+
 const OUTCOMES = [
   { key: 'approved', label: 'Одобрить' },
   { key: 'counter_offer', label: 'Встречное' },
@@ -76,30 +79,43 @@ const REASON_TEMPLATES = {
   rejected: 'После проверки финансовые показатели пока не позволяют выдать кредит',
 };
 
-// Карточка заявки для сотрудника банка.
-export default function BankApplicationPage({ id, products = {}, onBack }) {
+// Карточка заявки для сотрудника банка. catalog: { state: 'loading' | 'ready' | 'error', products, error } из App.jsx.
+export default function BankApplicationPage({ id, catalog, onReloadCatalog, onBack }) {
   const [app, setApp] = useState(null);
   const [error, setError] = useState('');
+  // Версия состояния: ответ опроса не затирает решение, принятое пока он был в пути.
+  const version = useRef(0);
 
+  function decided(next) {
+    version.current += 1;
+    setApp(next);
+  }
+
+  // Опрашиваем всегда: клиент в это время может ответить на дозапрос или принять предложение.
+  // Следующий запрос стартует после ответа на предыдущий.
   useEffect(() => {
     let alive = true;
+    let timer;
     async function load() {
+      const seen = version.current;
       try {
         const data = await bankGetApplication(id);
         if (alive) {
-          setApp(data);
+          if (version.current === seen) {
+            version.current += 1;
+            setApp(data);
+          }
           setError('');
         }
       } catch (e) {
         if (alive) setError(e.message);
       }
+      if (alive) timer = setTimeout(load, POLL_MS);
     }
     load();
-    // Опрашиваем всегда: клиент в это время может ответить на дозапрос или принять предложение.
-    const timer = setInterval(load, POLL_MS);
     return () => {
       alive = false;
-      clearInterval(timer);
+      clearTimeout(timer);
     };
   }, [id]);
 
@@ -116,7 +132,8 @@ export default function BankApplicationPage({ id, products = {}, onBack }) {
     );
   }
 
-  const product = products[app.product_id];
+  const product = catalog.products[app.product_id];
+  const asOf = app.created_at; // «молодой бизнес» считается на дату заявки, а не на сегодняшнюю
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-10">
@@ -149,7 +166,7 @@ export default function BankApplicationPage({ id, products = {}, onBack }) {
             {app.enrichment ? (
               <div className="grid gap-4 md:grid-cols-3">
                 {SOURCES.map((source) => (
-                  <Source key={source.key} source={source} data={app.enrichment[source.key]} />
+                  <Source key={source.key} source={source} data={app.enrichment[source.key]} asOf={asOf} />
                 ))}
               </div>
             ) : (
@@ -201,13 +218,75 @@ export default function BankApplicationPage({ id, products = {}, onBack }) {
 
         <aside className="min-w-0 lg:sticky lg:top-6">
           {app.status === 'manual_review' ? (
-            <DecisionForm key={app.id} app={app} product={product} onDecided={setApp} />
+            <>
+              <Applicability app={app} onChange={decided} />
+              <DecisionForm key={app.id} app={app} product={product} catalog={catalog} onReloadCatalog={onReloadCatalog} onDecided={decided} />
+            </>
           ) : (
             <DecisionSummary app={app} />
           )}
         </aside>
       </div>
     </main>
+  );
+}
+
+// --- Применимость модели ---
+
+const OUT_OF_POPULATION = {
+  mass_address: 'Массовый адрес регистрации',
+  account_suspended: 'Ограничение по счёту',
+};
+
+// Модель не обучалась и не проверялась на заявках с массовым адресом и ограничением по счёту: её PD для них не валидирована.
+// Это отдельно от разрешения выдачи: по массовому адресу одобрить можно с записанным основанием, при ограничении по счёту
+// одобрение закрыто, пока свежие данные не покажут, что оно снято.
+function Applicability({ app, onChange }) {
+  const info = app.decision?.applicability;
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  if (!info || info.model_applicable !== false) return null;
+  const blocked = info.out_of_population.includes('account_suspended');
+
+  async function refresh() {
+    setError('');
+    setLoading(true);
+    try {
+      onChange(await bankRefreshData(app.id));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <section role="note" className="mb-6 rounded-3xl bg-amber-100 text-amber-950 dark:bg-amber-500/15 dark:text-amber-100 p-6">
+      <h2 className="text-lg font-bold">Заявка вне популяции модели</h2>
+      <p className="mt-1 text-sm">{info.out_of_population.map((k) => OUT_OF_POPULATION[k] ?? k).join(', ')}.</p>
+      <p className="mt-2 text-sm">
+        PD модели для этой группы не валидирована: балл и грейд нельзя считать надёжной оценкой, решение за сотрудником.
+      </p>
+      {blocked ? (
+        <>
+          <p className="mt-2 text-sm font-semibold">
+            Одобрение закрыто, пока не снято ограничение по счёту. Запросите свежие данные: если ограничения больше нет,
+            решение снова станет доступным.
+          </p>
+          {error && <p role="alert" className="mt-2 text-sm text-alfa-red-dark">{error}</p>}
+          <button
+            type="button"
+            onClick={refresh}
+            disabled={loading}
+            className="mt-3 h-11 rounded-xl bg-alfa-black px-5 font-medium text-white disabled:opacity-60"
+          >
+            {loading ? 'Запрашиваем…' : 'Запросить свежие данные'}
+          </button>
+        </>
+      ) : (
+        <p className="mt-2 text-sm">Одобрение возможно только с обоснованием исключения: оно сохраняется в журнале решения.</p>
+      )}
+    </section>
   );
 }
 
@@ -286,16 +365,22 @@ function Scoring({ scoring }) {
 
 // Правила бэка (docs/bank-api.md, «Решение»): одобрение только на запрошенных условиях по базовой ставке
 // продукта; встречное меняет хотя бы одно условие, сумма не больше запрошенной, ставка в диапазоне продукта.
-function DecisionForm({ app, product, onDecided }) {
+function DecisionForm({ app, product, catalog, onReloadCatalog, onDecided }) {
   const requested = Number(app.amount);
   const baseRate = product?.base_rate ?? null;
-  const [outcome, setOutcome] = useState('approved');
+  // Условия и ставка берутся из каталога: пока он не загружен, решение со ставкой не отправляется.
+  const catalogReady = catalog.state === 'ready' && !!product;
+  const outOfPopulation = app.decision?.applicability?.out_of_population ?? [];
+  const suspended = outOfPopulation.includes('account_suspended');
+  const needsBasis = outOfPopulation.includes('mass_address');
+  const [exception, setException] = useState('');
+  const [outcome, setOutcome] = useState(suspended ? 'info_requested' : 'approved');
   const [amount, setAmount] = useState(requested);
   const [term, setTerm] = useState(app.term_months);
   const [rate, setRate] = useState(baseRate);
   const [infoKeys, setInfoKeys] = useState([INFO_FIELDS[0].key]);
   const [infoMessage, setInfoMessage] = useState('Подтвердите, пожалуйста, сведения о компании');
-  const [reasons, setReasons] = useState(REASON_TEMPLATES.approved);
+  const [reasons, setReasons] = useState(REASON_TEMPLATES[suspended ? 'info_requested' : 'approved']);
   const [comment, setComment] = useState('');
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
@@ -324,6 +409,10 @@ function DecisionForm({ app, product, onDecided }) {
 
   function validate() {
     const e = {};
+    if (withTerms && !catalogReady) e.catalog = 'Каталог продуктов не загружен: ставка неизвестна';
+    if (withTerms && needsBasis && exception.trim().length < EXCEPTION_MIN) {
+      e.population_exception = `Опишите основание исключения, не короче ${EXCEPTION_MIN} символов`;
+    }
     if (!reasons.trim()) e.reasons = 'Напишите хотя бы одну причину для клиента';
     if (!comment.trim()) e.comment = 'Напишите комментарий: он сохраняется в журнале решений';
     if (outcome === 'counter_offer' && product) {
@@ -351,7 +440,10 @@ function DecisionForm({ app, product, onDecided }) {
     setFormError('');
     const localErrors = validate();
     setErrors(localErrors);
-    if (Object.keys(localErrors).length) return;
+    if (Object.keys(localErrors).length) {
+      if (localErrors.catalog) setFormError(localErrors.catalog);
+      return;
+    }
 
     const body = {
       outcome,
@@ -362,6 +454,7 @@ function DecisionForm({ app, product, onDecided }) {
       body.approved_amount = Number(amount).toFixed(2);
       body.term_months = Number(term);
       body.rate = Number(rate);
+      if (needsBasis) body.population_exception = exception.trim();
     }
     if (outcome === 'info_requested') {
       body.info_request = {
@@ -391,8 +484,10 @@ function DecisionForm({ app, product, onDecided }) {
             key={o.key}
             type="button"
             onClick={() => pickOutcome(o.key)}
+            disabled={suspended && (o.key === 'approved' || o.key === 'counter_offer')}
+            title={suspended && (o.key === 'approved' || o.key === 'counter_offer') ? 'Ограничение по счёту не снято' : undefined}
             aria-pressed={outcome === o.key}
-            className={`h-11 rounded-xl font-medium transition ${
+            className={`h-11 rounded-xl font-medium transition disabled:opacity-40 disabled:cursor-not-allowed ${
               outcome === o.key
                 ? o.key === 'rejected'
                   ? 'bg-alfa-red text-white'
@@ -405,13 +500,25 @@ function DecisionForm({ app, product, onDecided }) {
         ))}
       </div>
 
+      {catalog.state !== 'ready' && (
+        <div role="alert" className="mt-5 rounded-xl bg-alfa-red/10 px-4 py-3 text-sm text-alfa-red-dark">
+          {catalog.state === 'loading' ? 'Загружаем условия продуктов…' : `Не удалось загрузить каталог продуктов: ${catalog.error}`}
+          {catalog.state === 'error' && (
+            <button type="button" onClick={onReloadCatalog} className="ml-3 underline">
+              Повторить
+            </button>
+          )}
+          <span className="block mt-1">Решение с суммой и ставкой недоступно, пока каталог не загружен.</span>
+        </div>
+      )}
+
       {outcome === 'approved' && (
         <div className="mt-5 rounded-xl bg-alfa-gray-50 px-4 py-3">
           <dl className="grid grid-cols-2 gap-3">
             <Big label="Сумма" value={formatRub(requested)} small />
             <Big label="Срок" value={formatMonths(app.term_months)} small />
-            <Big label="Ставка" value={formatRate(baseRate)} small />
-            <Big label="Платёж" value={formatRub(payment)} small />
+            <Big label="Ставка" value={baseRate != null ? formatRate(baseRate) : '—'} small />
+            <Big label="Платёж" value={payment != null ? formatRub(payment) : '—'} small />
           </dl>
           <p className="mt-3 text-xs text-alfa-gray-500">
             Одобрение выдаётся на условиях клиента по базовой ставке продукта. Чтобы изменить условия, выберите
@@ -464,6 +571,21 @@ function DecisionForm({ app, product, onDecided }) {
         </div>
       )}
 
+      {withTerms && needsBasis && (
+        <div className="mt-5">
+          <TextArea
+            label="Основание исключения: заявка вне популяции модели (обязательно, клиент не видит)"
+            value={exception}
+            onChange={setException}
+            rows={3}
+            error={errors.population_exception}
+          />
+          <p className="mt-1 text-xs text-alfa-gray-500">
+            Например, какими документами подтверждён адрес. Основание сохраняется вместе с решением и остаётся в аудите.
+          </p>
+        </div>
+      )}
+
       <div className="mt-5">
         <TextArea
           label="Причины для клиента (каждая с новой строки)"
@@ -492,7 +614,7 @@ function DecisionForm({ app, product, onDecided }) {
 
       <button
         type="submit"
-        disabled={loading}
+        disabled={loading || (withTerms && !catalogReady)}
         className="mt-5 w-full h-14 rounded-2xl bg-alfa-red text-white font-semibold text-lg transition hover:bg-alfa-red-dark disabled:opacity-60 disabled:cursor-wait"
       >
         {loading ? 'Отправляем…' : 'Отправить решение'}
@@ -528,6 +650,20 @@ function DecisionSummary({ app }) {
               <Big label="Ставка" value={formatRate(d.rate)} />
               <Big label="Платёж" value={formatRub(d.monthly_payment)} />
             </dl>
+          )}
+          {d.capacity && (
+            <p className="mt-4 rounded-xl bg-alfa-gray-50 px-4 py-3 text-sm">
+              Допустимый платёж ограничила {d.capacity.binding === 'cashflow' ? 'нагрузка на денежный поток' : 'доля оборота'}: покрытие
+              потоком не ниже {ratio(d.capacity.cashflow_cover_min)}
+              {d.cashflow_coverage != null && `, фактически ${ratio(d.cashflow_coverage)}`}.
+              Поток считается как поступления минус списания по счёту: это приближение, а не CFADS.
+            </p>
+          )}
+          {d.applicability?.exception_basis && (
+            <>
+              <h3 className="mt-4 text-sm font-semibold text-alfa-gray-500">Основание исключения (вне популяции модели)</h3>
+              <p className="mt-1 text-sm">{d.applicability.exception_basis}</p>
+            </>
           )}
           {d.reasons?.length > 0 && (
             <>
@@ -568,6 +704,8 @@ function BackButton({ onClick }) {
 
 const ATTEMPT_STATUS = {
   ok: 'ответ получен',
+  invalid: 'ответ не прошёл проверку данных',
+  invalidated: 'ответ отозван, запрошен заново',
   timeout: 'нет ответа за время ожидания',
   unavailable: 'сервис недоступен',
   not_found: 'данных нет',
@@ -671,7 +809,7 @@ function Big({ label, value, small = false }) {
   );
 }
 
-function Source({ source, data }) {
+function Source({ source, data, asOf }) {
   if (!data) return null;
   return (
     <div className="rounded-2xl bg-alfa-gray-50 p-4 min-w-0">
@@ -679,7 +817,7 @@ function Source({ source, data }) {
       <dl className="mt-3 space-y-2 text-sm">
         {Object.entries(data).map(([key, value]) => {
           const [label, format = (v) => String(v), isRisk = () => false] = source.fields[key] || [key];
-          const risk = isRisk(value);
+          const risk = isRisk(value, asOf);
           return (
             <div key={key}>
               <dt className="text-alfa-gray-500">{label}</dt>
@@ -734,8 +872,14 @@ function TextArea({ label, value, onChange, rows = 3, error }) {
 
 // --- Вспомогательное ---
 
-function monthsSince(dateStr) {
+// Месяцев между регистрацией и датой заявки: подсветка «молодой бизнес» не зависит от сегодняшней даты.
+function monthsSince(dateStr, asOf) {
   const d = new Date(dateStr);
-  const now = new Date();
-  return (now.getFullYear() - d.getFullYear()) * 12 + (now.getMonth() - d.getMonth());
+  const ref = asOf ? new Date(asOf) : new Date();
+  return (ref.getFullYear() - d.getFullYear()) * 12 + (ref.getMonth() - d.getMonth());
+}
+
+// Коэффициент покрытия без знака процента: 1,2.
+function ratio(value) {
+  return Number(value).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
 }

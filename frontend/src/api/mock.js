@@ -1,5 +1,11 @@
-// Мок API v0.4: те же функции, что в client.js, но без бэкенда.
-// Включается переменной VITE_USE_MOCKS=true.
+// Мок API v0.5: те же функции, что в client.js, но без бэкенда.
+// Включается переменной VITE_USE_MOCKS=true; в обоих кабинетах и на входе при этом висит плашка
+// «Режим заглушек: данные и решения имитируются» (components/MockBanner.jsx).
+//
+// Чего мок НЕ делает (и не должен копировать политику банка): не считает допустимый платёж по денежному потоку и
+// лимит заёмщика по принятым кредитам, не проверяет ответы источников, не вычисляет применимость модели. Исходы
+// записаны с настоящего backend для типовых заявок, суммы встречного пересчитываются по доле от запроса.
+// Достоверную проверку политики даёт только настоящий backend (docker compose, docs/decision-policy.md).
 //
 // Как работает:
 // - Логины те же, что у настоящего бэка: demo01…demo12@alfa-demo.test (клиенты) и
@@ -19,8 +25,8 @@ import { PERSONAS, PRODUCTS } from './mockData.js';
 const PASSWORD = 'demo';
 const BANK_USERS = ['manager01@alfa-demo.test', 'manager02@alfa-demo.test'];
 const SIGNING_CODE = '1234';
-const POLICY = { policy_version: 'demo-0.3.0', policy_status: 'demo_draft' };
-const MANUAL_POLICY = 'manual-0.4.0';
+const POLICY = { policy_version: 'demo-0.5.0', policy_status: 'demo_draft' };
+const MANUAL_POLICY = 'manual-0.5.0';
 const INFO_KEYS = { has_bank_statement: 'boolean', has_financial_statements: 'boolean', declared_revenue: 'number' };
 const STATUS_LIST = ['draft', 'submitted', 'checking', 'enrichment', 'scoring', 'scored', 'manual_review', 'approved', 'counter_offer', 'info_requested', 'rejected', 'signing', 'issued', 'cancelled'];
 const ALIASES = {
@@ -245,7 +251,8 @@ export async function getMe() {
   };
 }
 
-// Ориентировочный лимит по обороту, как у бэка: платёж не больше 40% среднемесячного оборота, срок около 24 месяцев.
+// Ориентировочный лимит по обороту (упрощённо): платёж не больше 40% среднемесячного оборота, срок около 24 месяцев.
+// Настоящий backend дополнительно требует покрытия платежей чистым денежным потоком, поэтому цифры могут отличаться.
 export async function getOffers() {
   await delay();
   requireClient();
@@ -277,7 +284,7 @@ export async function getOffers() {
       reference_term_months: term,
       rate_from: prod.rate_from,
       reason,
-      basis: 'Ориентировочно, по оборотам за 12 месяцев: без проверки в реестрах и бюро кредитных историй',
+      basis: 'Ориентировочно (заглушка): по доле оборота за 12 месяцев, без денежного потока, реестров и бюро кредитных историй',
     };
   });
 }
@@ -327,6 +334,7 @@ export async function createApplication(data) {
     events: [{ status: 'draft', created_at: now() }],
     info_request: null,
     signing_code: null,
+    consent_required: false,
     steps: [],
     _reviews: [],
   };
@@ -374,7 +382,7 @@ export async function updateApplication(id, changes) {
 function autoDecision(app, outcome, reasons, nextSteps) {
   const prod = product(app.product_id);
   const p = persona(app.inn);
-  const decision = { ...POLICY, outcome, reasons, next_steps: nextSteps };
+  const decision = { ...POLICY, outcome, reasons, next_steps: nextSteps, applicability: { model_applicable: true, out_of_population: [], note: null } };
   if (outcome === 'approved' || outcome === 'counter_offer') {
     const rate = midRate(prod);
     const amount =
@@ -439,7 +447,9 @@ export async function sendInfo(id, answers) {
   const app = getOwn(id);
   if (app.status !== 'info_requested') fail(409);
   const fields = app.info_request?.fields ?? [];
-  const keys = Object.keys(answers || {});
+  answers = { ...answers };
+  delete answers.consent_bki; // согласие в моке есть у каждой заявки
+  const keys = Object.keys(answers);
   for (const key of keys) {
     if (!fields.some((f) => f.key === key)) fail(422, `Поле ${key} не запрашивалось`);
   }
@@ -474,6 +484,15 @@ export async function sendInfo(id, answers) {
   recordRun(app, { reused: true });
   save();
   return clientView(app);
+}
+
+// В моке у всех заявок согласие уже есть, продолжать нечего: так отвечает и backend для заявки с согласием.
+export async function continueApplication(id) {
+  await delay();
+  sync();
+  requireClient();
+  getOwn(id);
+  fail(409, 'Продолжение не требуется: у заявки уже есть согласие или она в другом статусе');
 }
 
 export async function acceptOffer(id) {
@@ -542,6 +561,23 @@ function bankView(app) {
   };
 }
 
+// Обновление данных источников: в моке данные не меняются, фиксируется только запись в журнале.
+export async function bankRefreshData(id) {
+  await delay(500);
+  sync();
+  requireBank();
+  const app = db.applications[id];
+  if (!app) fail(404, 'Заявка не найдена');
+  if (app.status !== 'manual_review') fail(409, 'Обновить данные можно только у заявки на ручном рассмотрении');
+  recordRun(app, { reused: false });
+  app.steps = [
+    { step: 'refresh', status: 'ok', text: 'Сотрудник запросил обновление данных источников', started_at: now(), finished_at: now(), details: {} },
+    ...app.steps,
+  ];
+  save();
+  return bankView(app);
+}
+
 export async function bankListApplications({ status, limit = 20, offset = 0 } = {}) {
   await delay();
   sync();
@@ -587,7 +623,7 @@ export async function bankDecide(id, body) {
   if (!app) fail(404, 'Заявка не найдена');
   if (app.status !== 'manual_review') fail(409, 'Решение можно принять только по заявке на ручном разборе');
 
-  const { outcome, reasons, comment, next_steps: nextSteps, approved_amount: amountIn, term_months: termIn, rate: rateIn, info_request: info } = body;
+  const { outcome, reasons, comment, next_steps: nextSteps, approved_amount: amountIn, term_months: termIn, rate: rateIn, info_request: info, population_exception: exception } = body;
   if (!['approved', 'counter_offer', 'info_requested', 'rejected'].includes(outcome)) schemaError('outcome', 'enum');
   if (!Array.isArray(reasons) || reasons.length === 0) schemaError('reasons', 'too_short');
   if (reasons.some((r) => !String(r).trim())) schemaError('reasons', 'string_too_short', { min_length: 1 });
@@ -615,6 +651,7 @@ export async function bankDecide(id, body) {
       monthly_payment: payment(amount, rate, term),
       product_id: prod.id,
     });
+    if (exception && String(exception).trim()) decision.applicability = { model_applicable: false, exception_basis: String(exception).trim() };
     decision.next_steps =
       nextSteps ||
       (outcome === 'approved'

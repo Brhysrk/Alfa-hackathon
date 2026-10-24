@@ -1,4 +1,4 @@
-// Единая точка работы с API v0.4. Страницы импортируют функции только отсюда
+// Единая точка работы с API v0.5. Страницы импортируют функции только отсюда
 // и никогда не вызывают fetch сами.
 //
 // VITE_USE_MOCKS=true  -> все функции берутся из mock.js (бэкенд не нужен)
@@ -78,7 +78,8 @@ const PRODUCT_INFO = {
     purposes: ['Покупка оборудования', 'Открытие новой точки', 'Ремонт и обновление помещения', 'Транспорт и спецтехника'],
   },
   OVD: {
-    description: 'Для покрытия кассовых разрывов по расчётному счёту',
+    // Учебное упрощение: это обычный кредит на 12 месяцев (одна сумма, равные платежи), а не возобновляемый лимит.
+    description: 'Разовая сумма на 12 месяцев на оборотные средства и кассовые разрывы, погашение равными платежами',
     purposes: ['Кассовый разрыв', 'Зарплата сотрудникам', 'Пополнение оборотных средств'],
   },
   EXP: {
@@ -249,13 +250,24 @@ export function submitApplication(id, { consent = false } = {}) {
 }
 
 // Повтор проверки после сбоя источника данных (next_action === 'retry_check'). Уже полученные данные не запрашиваются.
-export function retryApplication(id) {
-  return USE_MOCKS ? call('retryApplication', id) : request('POST', `/applications/${enc(id)}/retry`);
+// consent: нужен только заявке без сохранённого согласия (app.consent_required), например созданной до версии 0.5.
+export function retryApplication(id, { consent = false } = {}) {
+  const body = consent ? { consent_bki: true } : undefined;
+  return USE_MOCKS ? call('retryApplication', id, body) : request('POST', `/applications/${enc(id)}/retry`, body);
 }
 
 // answers: ровно ключи из info_request.fields, например { has_bank_statement: true } или { declared_revenue: "3000000" }.
-export function sendInfo(id, answers) {
-  return USE_MOCKS ? call('sendInfo', id, answers) : request('POST', `/applications/${enc(id)}/info`, answers);
+// consent: как у retryApplication, добавляется к ответу отдельным полем consent_bki.
+export function sendInfo(id, answers, { consent = false } = {}) {
+  const body = consent ? { ...answers, consent_bki: true } : answers;
+  return USE_MOCKS ? call('sendInfo', id, body) : request('POST', `/applications/${enc(id)}/info`, body);
+}
+
+// Продолжение заявки, созданной до версии 0.5 (app.consent_required в статусах manual_review, approved, counter_offer):
+// клиент даёт согласие, банк собирает данные заново и пересчитывает условия. Согласие задним числом не создаётся.
+export function continueApplication(id, { consent = false } = {}) {
+  const body = { consent_bki: consent };
+  return USE_MOCKS ? call('continueApplication', id, body) : request('POST', `/applications/${enc(id)}/continue`, body);
 }
 
 export function acceptOffer(id) {
@@ -287,10 +299,16 @@ export function bankGetApplication(id) {
   return USE_MOCKS ? call('bankGetApplication', id) : request('GET', `/bank/applications/${enc(id)}`);
 }
 
-// body: { outcome, reasons, comment, next_steps?, approved_amount?, term_months?, rate?, info_request? }.
-// Решение возможно только в manual_review, иначе 409.
+// body: { outcome, reasons, comment, next_steps?, approved_amount?, term_months?, rate?, info_request?, population_exception? }.
+// Решение возможно только в manual_review, иначе 409. population_exception: основание для одобрения заявки вне популяции
+// модели (массовый адрес); при ограничении по счёту одобрение невозможно, пока данные не обновлены (bankRefreshData).
 export function bankDecide(id, body) {
   return USE_MOCKS ? call('bankDecide', id, body) : request('POST', `/bank/applications/${enc(id)}/decision`, body);
+}
+
+// Свежие данные источников и пересчёт заявки на ручном разборе, например после снятия ограничения по счёту.
+export function bankRefreshData(id) {
+  return USE_MOCKS ? call('bankRefreshData', id) : request('POST', `/bank/applications/${enc(id)}/refresh-data`);
 }
 
 // --- ИИ-ассистент по заявке ---

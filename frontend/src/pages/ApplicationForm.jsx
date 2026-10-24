@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { createApplication, submitApplication, fieldErrors, sameProduct } from '../api/client';
+import { createApplication, listApplications, submitApplication, updateApplication, fieldErrors, sameProduct } from '../api/client';
 
 // Если в каталоге нет лимитов продукта, берём общие.
 const DEFAULT_LIMITS = { minAmount: 100000, maxAmount: 30000000, minTerm: 3, maxTerm: 60 };
@@ -9,7 +9,9 @@ const PURPOSE_MAX = 500;
 
 // Форма заявки. Создаёт черновик, сразу отправляет его и вызывает onSubmitted(application).
 // Компания клиента и текст согласия приходят в me (GET /me): ИНН вводить не нужно.
-export default function ApplicationForm({ product, purpose: initialPurpose, me, onBack, onSubmitted }) {
+// draft: уже созданный черновик (продолжение с экрана заявки): условия берутся из него, при отправке правятся PATCH.
+// initial: { amount, term, purpose } из адреса, например перенос условий прежней заявки.
+export default function ApplicationForm({ product, draft: existing = null, initial = {}, me, onBack, onSubmitted }) {
   const limits = {
     minAmount: Number(product.min_amount ?? DEFAULT_LIMITS.minAmount),
     maxAmount: Number(product.max_amount ?? DEFAULT_LIMITS.maxAmount),
@@ -23,16 +25,20 @@ export default function ApplicationForm({ product, purpose: initialPurpose, me, 
   // Типовая заявка клиента из профиля подставляется, если это тот же продукт.
   const last = me?.last_request && sameProduct(me.last_request.product_id, product.id) ? me.last_request : null;
 
-  const [amount, setAmount] = useState(clamp(Number(last?.amount ?? 1500000), limits.minAmount, limits.maxAmount));
-  const [term, setTerm] = useState(clamp(last?.term_months ?? 12, limits.minTerm, limits.maxTerm));
-  const [purpose, setPurpose] = useState(initialPurpose || last?.purpose || '');
+  const [amount, setAmount] = useState(
+    clamp(Number(existing?.amount ?? initial.amount ?? last?.amount ?? 1500000), limits.minAmount, limits.maxAmount),
+  );
+  const [term, setTerm] = useState(clamp(existing?.term_months ?? initial.term ?? last?.term_months ?? 12, limits.minTerm, limits.maxTerm));
+  const [purpose, setPurpose] = useState(existing?.purpose ?? initial.purpose ?? last?.purpose ?? '');
   const [agree, setAgree] = useState(false);
 
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [loading, setLoading] = useState(false);
-  // Черновик, который уже создан на сервере. Нужен, чтобы после ошибки отправить его повторно.
-  const [draft, setDraft] = useState(null);
+  // Черновик, который уже есть на сервере: после ошибки отправки он используется повторно, а не создаётся второй.
+  const [draft, setDraft] = useState(existing);
+  // Запрос на создание мог дойти до сервера, а ответ потеряться: перед новым созданием ищем свой свежий черновик.
+  const [createUncertain, setCreateUncertain] = useState(false);
 
   function validate() {
     const e = {};
@@ -55,16 +61,21 @@ export default function ApplicationForm({ product, purpose: initialPurpose, me, 
 
     setLoading(true);
     try {
+      const terms = { product_id: product.id, amount: amount.toFixed(2), term_months: term, purpose: purpose.trim() };
       let app = draft;
+      if (!app && createUncertain) app = await findLostDraft(terms);
       if (!app) {
-        app = await createApplication({
-          product_id: product.id,
-          amount: amount.toFixed(2),
-          term_months: term,
-          purpose: purpose.trim(),
-        });
-        setDraft(app);
+        try {
+          app = await createApplication(terms);
+        } catch (e) {
+          if (e.status === 0) setCreateUncertain(true);
+          throw e;
+        }
+        setCreateUncertain(false);
+      } else if (changes(app, terms)) {
+        app = await updateApplication(app.id, changes(app, terms));
       }
+      setDraft(app);
       const submitted = await submitApplication(app.id, { consent: agree });
       onSubmitted?.(submitted);
     } catch (e) {
@@ -81,12 +92,10 @@ export default function ApplicationForm({ product, purpose: initialPurpose, me, 
     }
   }
 
-  // Любое изменение условий после ошибки 503 создаёт новый черновик.
-  // Ошибка у поля пропадает, как только его начинают исправлять.
+  // Ошибка у поля пропадает, как только его начинают исправлять. Правки черновика уходят на сервер при отправке.
   function change(setter, field) {
     return (value) => {
       setter(value);
-      setDraft(null);
       if (field) setErrors((e) => ({ ...e, [field]: undefined }));
     };
   }
@@ -107,7 +116,9 @@ export default function ApplicationForm({ product, purpose: initialPurpose, me, 
         ← Все продукты
       </button>
       <h1 className="mt-4 text-3xl font-bold">{product.name}</h1>
-      <p className="mt-2 text-alfa-gray-500 text-lg">Заполните заявку, это займёт пару минут.</p>
+      <p className="mt-2 text-alfa-gray-500 text-lg">
+        {existing ? 'Черновик сохранён: проверьте условия и отправьте заявку.' : 'Заполните заявку, это займёт пару минут.'}
+      </p>
 
       <form onSubmit={handleSubmit} noValidate className="mt-8 grid gap-6 lg:grid-cols-[1fr_360px] items-start">
         <div className="space-y-6 min-w-0">
@@ -199,11 +210,35 @@ export default function ApplicationForm({ product, purpose: initialPurpose, me, 
             disabled={loading}
             className="mt-5 w-full h-14 rounded-2xl bg-alfa-red text-white font-semibold text-lg transition hover:bg-alfa-red-dark disabled:opacity-60 disabled:cursor-wait"
           >
-            {loading ? 'Отправляем…' : draft ? 'Отправить ещё раз' : 'Отправить заявку'}
+            {loading ? 'Отправляем…' : draft && !existing ? 'Отправить ещё раз' : 'Отправить заявку'}
           </button>
         </aside>
       </form>
     </main>
+  );
+}
+
+// Изменённые поля относительно сохранённого черновика (для PATCH) или null, если менять нечего.
+function changes(saved, terms) {
+  const diff = {};
+  if (Number(saved.amount) !== Number(terms.amount)) diff.amount = terms.amount;
+  if (saved.term_months !== terms.term_months) diff.term_months = terms.term_months;
+  if (saved.purpose !== terms.purpose) diff.purpose = terms.purpose;
+  return Object.keys(diff).length ? diff : null;
+}
+
+// После потерянного ответа на создание: свой черновик с теми же условиями, созданный только что.
+async function findLostDraft(terms) {
+  const recent = await listApplications({ limit: 5 });
+  return (
+    recent.find(
+      (a) =>
+        a.status === 'draft' &&
+        sameProduct(a.product_id, terms.product_id) &&
+        Number(a.amount) === Number(terms.amount) &&
+        a.term_months === terms.term_months &&
+        a.purpose === terms.purpose,
+    ) ?? null
   );
 }
 

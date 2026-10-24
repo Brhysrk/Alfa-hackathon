@@ -26,6 +26,16 @@ export function navigate(path, { replace = false } = {}) {
   else window.location.hash = path;
 }
 
+// Адрес вида /applications/100% в хеше приходит как есть: decodeURIComponent бросает URIError.
+// Тогда оставляем сегмент без разбора, экран покажет «не найдено», а не упадёт.
+function decode(segment) {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
 // match('/applications/42', '/applications/:id') -> { id: '42' }, иначе null.
 export function match(path, pattern) {
   const a = path.split('/').filter(Boolean);
@@ -33,7 +43,7 @@ export function match(path, pattern) {
   if (a.length !== b.length) return null;
   const params = {};
   for (let i = 0; i < b.length; i++) {
-    if (b[i].startsWith(':')) params[b[i].slice(1)] = decodeURIComponent(a[i]);
+    if (b[i].startsWith(':')) params[b[i].slice(1)] = decode(a[i]);
     else if (a[i] !== b[i]) return null;
   }
   return params;

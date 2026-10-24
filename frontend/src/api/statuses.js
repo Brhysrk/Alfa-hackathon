@@ -40,6 +40,8 @@ export const STAGES = {
 // Что заявка ждёт от клиента: поле next_action в ответе бэка.
 export const NEXT_ACTIONS = {
   submit: 'Отправить заявку',
+  wait_check: 'Ждать окончания проверки',
+  retry_check: 'Повторить проверку',
   provide_info: 'Дополнить данные',
   accept_or_decline: 'Принять или отклонить предложение',
   sign: 'Подписать договор',

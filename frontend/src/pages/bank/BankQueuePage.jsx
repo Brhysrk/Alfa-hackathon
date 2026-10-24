@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { bankListApplications } from '../../api/client';
 import StatusBadge, { GradeBadge } from '../../components/StatusBadge';
 import { formatDateTime, formatMonths, formatRub } from '../../utils/format';
 
 const POLL_MS = 3000;
+const PAGE = 20; // за один запрос; дальше «Показать ещё»
+const MAX_PAGE = 100; // предел limit на сервере
 
 const TABS = [
   { key: 'review', label: 'Ждут решения', statuses: ['manual_review'] },
@@ -14,35 +16,31 @@ const TABS = [
 ];
 
 // Очередь заявок для сотрудника. onOpen(id) открывает карточку заявки.
+// Фильтр по вкладке выполняет сервер (status=…), список подгружается порциями: заявок могут быть сотни.
 export default function BankQueuePage({ products = {}, onOpen }) {
-  const [items, setItems] = useState(null);
-  const [error, setError] = useState('');
   const [tab, setTab] = useState('review');
+  const [waiting, setWaiting] = useState(null); // сколько заявок ждут решения: счётчик вкладки
 
-  // Загружаем все заявки разом и фильтруем на месте, так у вкладок есть счётчики.
   useEffect(() => {
     let alive = true;
-    async function load() {
+    let timer;
+    async function tick() {
       try {
-        const list = await bankListApplications({ limit: 100 });
-        if (alive) {
-          setItems(list);
-          setError('');
-        }
-      } catch (e) {
-        if (alive) setError(e.message);
+        const list = await bankListApplications({ status: 'manual_review', limit: MAX_PAGE });
+        if (alive) setWaiting(list.length);
+      } catch {
+        // счётчик необязателен: ошибку покажет список
       }
+      if (alive) timer = setTimeout(tick, POLL_MS);
     }
-    load();
-    const timer = setInterval(load, POLL_MS);
+    tick();
     return () => {
       alive = false;
-      clearInterval(timer);
+      clearTimeout(timer);
     };
   }, []);
 
   const current = TABS.find((t) => t.key === tab);
-  const visible = (items || []).filter((a) => !current.statuses || current.statuses.includes(a.status));
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-10">
@@ -53,7 +51,6 @@ export default function BankQueuePage({ products = {}, onOpen }) {
 
       <div className="mt-8 flex flex-wrap gap-2" role="tablist">
         {TABS.map((t) => {
-          const count = (items || []).filter((a) => !t.statuses || t.statuses.includes(a.status)).length;
           const active = t.key === tab;
           return (
             <button
@@ -66,13 +63,9 @@ export default function BankQueuePage({ products = {}, onOpen }) {
               }`}
             >
               {t.label}
-              {items && (
-                <span
-                  className={`ml-2 rounded-full px-2 py-0.5 text-xs ${
-                    t.key === 'review' && count > 0 ? 'bg-alfa-red text-white' : active ? 'bg-white/20' : 'bg-alfa-gray-100'
-                  }`}
-                >
-                  {count}
+              {t.key === 'review' && waiting !== null && (
+                <span className={`ml-2 rounded-full px-2 py-0.5 text-xs ${waiting > 0 ? 'bg-alfa-red text-white' : active ? 'bg-white/20' : 'bg-alfa-gray-100'}`}>
+                  {waiting >= MAX_PAGE ? `${MAX_PAGE}+` : waiting}
                 </span>
               )}
             </button>
@@ -80,6 +73,64 @@ export default function BankQueuePage({ products = {}, onOpen }) {
         })}
       </div>
 
+      <QueueList key={tab} tab={current} products={products} onOpen={onOpen} />
+    </main>
+  );
+}
+
+function QueueList({ tab, products, onOpen }) {
+  const [state, setState] = useState({ items: null, more: false, error: '' });
+  const [loadingMore, setLoadingMore] = useState(false);
+  const loaded = useRef(0);
+  const status = tab.statuses ? tab.statuses.join(',') : undefined;
+
+  useEffect(() => {
+    let alive = true;
+    let timer;
+    let first = true;
+    // Каждый опрос заново читает уже открытую часть списка (первые N заявок): решённая заявка уходит из вкладки,
+    // новая появляется сверху. Если N больше предела сервера, список сворачивается до первой сотни.
+    async function tick() {
+      try {
+        const limit = first ? PAGE : Math.min(MAX_PAGE, Math.max(PAGE, loaded.current));
+        const list = await bankListApplications({ status, limit });
+        if (alive) {
+          loaded.current = list.length;
+          setState({ items: list, more: list.length === limit, error: '' });
+          first = false;
+        }
+      } catch (e) {
+        if (alive) setState((prev) => ({ ...prev, error: e.message }));
+      }
+      if (alive) timer = setTimeout(tick, POLL_MS);
+    }
+    tick();
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [status]);
+
+  async function showMore() {
+    setLoadingMore(true);
+    try {
+      const next = await bankListApplications({ status, limit: PAGE, offset: state.items.length });
+      setState((prev) => {
+        const known = new Set(prev.items.map((a) => a.id));
+        const items = [...prev.items, ...next.filter((a) => !known.has(a.id))];
+        loaded.current = items.length;
+        return { items, more: next.length === PAGE, error: '' };
+      });
+    } catch (e) {
+      setState((prev) => ({ ...prev, error: e.message }));
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  const { items, more, error } = state;
+  return (
+    <>
       {error && (
         <p role="alert" className="mt-6 rounded-xl bg-alfa-red/10 px-4 py-3 text-sm text-alfa-red-dark">
           {error}
@@ -93,12 +144,12 @@ export default function BankQueuePage({ products = {}, onOpen }) {
               <div key={i} className="h-12 rounded-xl bg-alfa-gray-50 animate-pulse" />
             ))}
           </div>
-        ) : visible.length === 0 ? (
+        ) : items.length === 0 ? (
           <div className="p-10 text-center">
             <p className="font-semibold">Здесь пока пусто</p>
             <p className="mt-1 text-alfa-gray-500">
-              {tab === 'review'
-                ? 'Заявок на ручном разборе нет. Для проверки войдите в другой вкладке как demo11 (ООО «Кофеин») и отправьте заявку.'
+              {tab.key === 'review'
+                ? 'Заявок на ручном разборе нет. Для проверки войдите в другой вкладке как demo06 (ИП Иванова) или demo11 (ООО «Кофеин») и отправьте заявку.'
                 : 'Заявок в этом разделе нет.'}
             </p>
           </div>
@@ -116,7 +167,7 @@ export default function BankQueuePage({ products = {}, onOpen }) {
                 </tr>
               </thead>
               <tbody>
-                {visible.map((a) => (
+                {items.map((a) => (
                   <tr
                     key={a.id}
                     onClick={() => onOpen(a.id)}
@@ -157,6 +208,18 @@ export default function BankQueuePage({ products = {}, onOpen }) {
           </div>
         )}
       </section>
-    </main>
+
+      {more && (
+        <div className="mt-6 text-center">
+          <button
+            onClick={showMore}
+            disabled={loadingMore}
+            className="rounded-2xl bg-surface px-8 h-12 font-semibold transition hover:bg-alfa-gray-100 disabled:opacity-60"
+          >
+            {loadingMore ? 'Загружаем…' : 'Показать ещё'}
+          </button>
+        </div>
+      )}
+    </>
   );
 }

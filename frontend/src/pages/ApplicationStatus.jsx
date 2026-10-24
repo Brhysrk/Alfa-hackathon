@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   getApplication,
+  continueApplication,
   retryApplication,
   sendInfo,
   acceptOffer,
@@ -10,6 +11,7 @@ import {
 } from '../api/client';
 import { STAGES, statusLabel, shouldPoll } from '../api/statuses';
 import AssistantPanel from '../components/AssistantPanel';
+import { navigate } from '../router';
 
 const POLL_MS = 2000;
 
@@ -21,6 +23,9 @@ const PIPELINE = [
   { key: 'decision', title: 'Решение' },
 ];
 const PROCESSING = ['submitted', 'checking', 'enrichment', 'scoring'];
+// Статусы, в которых заявка прошлой версии (без согласия на запрос в БКИ) продолжается только после согласия клиента.
+const CONTINUABLE = ['manual_review', 'approved', 'counter_offer'];
+const DEFAULT_CONSENT = 'Я разрешаю банку запросить мою кредитную историю в бюро кредитных историй для рассмотрения этой кредитной заявки.';
 
 // Что сейчас происходит, человеческим языком.
 const STATUS_HINTS = {
@@ -42,23 +47,46 @@ const STATUS_HINTS = {
 
 // Экран статуса заявки. Опрашивает сервер, пока заявка в обработке,
 // и показывает решение и следующее действие клиента.
-export default function ApplicationStatus({ application: initial, productName, onBack, onProducts }) {
+export default function ApplicationStatus({ application: initial, productName, consentText, onBack, onProducts }) {
   const [app, setApp] = useState(initial);
   const [pollError, setPollError] = useState('');
+  // Номер версии состояния: ответ опроса применяется, только если за время запроса состояние не менялось
+  // (клиент мог нажать «Принять» или «Повторить»), иначе старый ответ затёр бы новое состояние.
+  const version = useRef(0);
+
+  function change(next) {
+    version.current += 1;
+    setApp(next);
+  }
 
   const polling = shouldPoll(app);
 
+  // Следующий запрос стартует после ответа на предыдущий и отменяется при уходе с экрана.
   useEffect(() => {
     if (!polling) return;
-    const timer = setInterval(async () => {
+    let alive = true;
+    let timer;
+    async function tick() {
+      const seen = version.current;
       try {
-        setApp(await getApplication(app.id));
-        setPollError('');
+        const fresh = await getApplication(app.id);
+        if (alive) {
+          if (version.current === seen) {
+            version.current += 1;
+            setApp(fresh);
+          }
+          setPollError('');
+        }
       } catch (e) {
-        setPollError(e.message);
+        if (alive) setPollError(e.message);
       }
-    }, POLL_MS);
-    return () => clearInterval(timer);
+      if (alive) timer = setTimeout(tick, POLL_MS);
+    }
+    timer = setTimeout(tick, POLL_MS);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
   }, [polling, app.id]);
 
   return (
@@ -89,7 +117,7 @@ export default function ApplicationStatus({ application: initial, productName, o
             )}
           </section>
 
-          <Outcome app={app} onChange={setApp} onBack={onBack} onProducts={onProducts} />
+          <Outcome app={app} onChange={change} onBack={onBack} onProducts={onProducts} consentText={consentText ?? DEFAULT_CONSENT} />
 
           {app.decision && (
             <AssistantPanel
@@ -227,9 +255,11 @@ function StepDot({ state, pulse }) {
 
 // Что может сделать клиент, решает next_action с бэка: accept_or_decline, provide_info, sign,
 // wait_review, submit или none. Статус нужен только для текста и вида панели.
-function Outcome({ app, onChange, onBack, onProducts }) {
+function Outcome({ app, onChange, onBack, onProducts, consentText }) {
   const d = app.decision;
-  if (app.next_action === 'retry_check') return <RetryCheck app={app} onChange={onChange} />;
+  if (app.next_action === 'retry_check') return <RetryCheck app={app} onChange={onChange} consentText={consentText} />;
+  if (app.next_action === 'submit') return <DraftPanel app={app} />;
+  if (app.consent_required && CONTINUABLE.includes(app.status)) return <ContinuePanel app={app} onChange={onChange} consentText={consentText} />;
   if (app.next_action === 'accept_or_decline') {
     return app.status === 'counter_offer' ? (
       <Offer app={app} onChange={onChange} title="Сравните условия" compare />
@@ -237,7 +267,7 @@ function Outcome({ app, onChange, onBack, onProducts }) {
       <Offer app={app} onChange={onChange} title="Условия кредита" />
     );
   }
-  if (app.next_action === 'provide_info') return <InfoRequest app={app} onChange={onChange} />;
+  if (app.next_action === 'provide_info') return <InfoRequest app={app} onChange={onChange} consentText={consentText} />;
   if (app.next_action === 'sign') return <Signing app={app} onChange={onChange} />;
 
   switch (app.status) {
@@ -277,6 +307,9 @@ function Outcome({ app, onChange, onBack, onProducts }) {
           <button onClick={onProducts} className={primaryButton}>
             Подобрать другой кредит
           </button>
+          <button onClick={() => navigate(newApplicationPath(app))} className={secondaryButton + ' ml-3'}>
+            Подать новую заявку с теми же параметрами
+          </button>
         </Panel>
       );
     case 'manual_review':
@@ -299,16 +332,18 @@ function Outcome({ app, onChange, onBack, onProducts }) {
 }
 
 // Сбой источника данных или модели: введённое сохранено, повтор запрашивает только недостающее.
-function RetryCheck({ app, onChange }) {
+function RetryCheck({ app, onChange, consentText }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [agree, setAgree] = useState(false);
   const failed = [...(app.steps ?? [])].reverse().find((s) => s.status === 'failed');
+  const needsConsent = app.consent_required;
 
   async function retry() {
     setError('');
     setLoading(true);
     try {
-      onChange(await retryApplication(app.id));
+      onChange(await retryApplication(app.id, { consent: needsConsent && agree }));
     } catch (e) {
       setError(e.message);
     } finally {
@@ -323,8 +358,9 @@ function RetryCheck({ app, onChange }) {
       <p className="mt-2 text-alfa-gray-500">
         Заявка и введённые данные сохранены. Данные, которые уже получены, повторно не запрашиваются.
       </p>
+      {needsConsent && <ConsentCheckbox text={consentText} checked={agree} onChange={setAgree} />}
       {error && <ErrorBox>{error}</ErrorBox>}
-      <button onClick={retry} disabled={loading} className={primaryButton + ' mt-6'}>
+      <button onClick={retry} disabled={loading || (needsConsent && !agree)} className={primaryButton + ' mt-6'}>
         {loading ? 'Повторяем…' : 'Повторить проверку'}
       </button>
     </Panel>
@@ -335,14 +371,18 @@ function Offer({ app, onChange, title, compare = false }) {
   const d = app.decision;
   const [loading, setLoading] = useState(null);
   const [error, setError] = useState('');
+  const [conflict, setConflict] = useState(false);
 
   async function act(kind) {
     setError('');
+    setConflict(false);
     setLoading(kind);
     try {
       onChange(kind === 'accept' ? await acceptOffer(app.id) : await declineOffer(app.id));
     } catch (e) {
       setError(e.message);
+      // 409 при принятии: лимит клиента изменился (другие принятые кредиты) или условия выданы по прежним правилам.
+      setConflict(e.status === 409);
     } finally {
       setLoading(null);
     }
@@ -381,14 +421,21 @@ function Offer({ app, onChange, title, compare = false }) {
         <button onClick={() => act('decline')} disabled={!!loading} className={secondaryButton}>
           {loading === 'decline' ? 'Отказываемся…' : 'Отказаться'}
         </button>
+        {conflict && (
+          <button onClick={() => navigate(newApplicationPath(app))} className={secondaryButton}>
+            Подать новую заявку с теми же параметрами
+          </button>
+        )}
       </div>
     </Panel>
   );
 }
 
-function InfoRequest({ app, onChange }) {
+function InfoRequest({ app, onChange, consentText }) {
   const request = app.info_request;
   const [values, setValues] = useState({});
+  const [agree, setAgree] = useState(false);
+  const needsConsent = app.consent_required;
   const [errors, setErrors] = useState({});
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -399,7 +446,7 @@ function InfoRequest({ app, onChange }) {
     setErrors({});
     setLoading(true);
     try {
-      onChange(await sendInfo(app.id, values));
+      onChange(await sendInfo(app.id, values, { consent: needsConsent && agree }));
     } catch (e) {
       if (e.status === 422) setErrors(fieldErrors(e));
       setError(e.message);
@@ -456,13 +503,91 @@ function InfoRequest({ app, onChange }) {
             {errors[f.key] && <p className="mt-1 text-sm text-alfa-red-dark">{errors[f.key]}</p>}
           </label>
         ))}
+        {needsConsent && <ConsentCheckbox text={consentText} checked={agree} onChange={setAgree} />}
         {error && <ErrorBox>{error}</ErrorBox>}
-        <button type="submit" disabled={loading || !requiredFilled(request.fields, values)} className={primaryButton}>
+        <button
+          type="submit"
+          disabled={loading || !requiredFilled(request.fields, values) || (needsConsent && !agree)}
+          className={primaryButton}
+        >
           {loading ? 'Отправляем…' : 'Отправить данные'}
         </button>
       </form>
     </Panel>
   );
+}
+
+// Черновик: заявка создана, но не отправлена. Править и отправлять её удобнее в форме, она открывается с условиями черновика.
+function DraftPanel({ app }) {
+  return (
+    <Panel>
+      <h2 className="text-xl font-bold">Заявка ещё не отправлена</h2>
+      <p className="mt-2">Условия сохранены. Проверьте их при необходимости, дайте согласие на запрос кредитной истории и отправьте заявку.</p>
+      <button
+        onClick={() => navigate(`/apply/${encodeURIComponent(app.product_id)}?draft=${encodeURIComponent(app.id)}`)}
+        className={primaryButton + ' mt-6'}
+      >
+        Продолжить оформление
+      </button>
+    </Panel>
+  );
+}
+
+// Заявка прошлой версии: условия выданы без согласия на запрос в БКИ и без снимка данных. Согласие задним числом
+// не создаётся, поэтому клиент даёт его сейчас, банк собирает данные заново и пересчитывает условия.
+function ContinuePanel({ app, onChange, consentText }) {
+  const [agree, setAgree] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  async function proceed() {
+    setError('');
+    setLoading(true);
+    try {
+      onChange(await continueApplication(app.id, { consent: agree }));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <Panel>
+      <h2 className="text-xl font-bold">Заявку нужно обновить</h2>
+      <p className="mt-2">
+        Заявка создана в прошлой версии кабинета: на неё не давалось согласие на запрос кредитной истории, а условия
+        рассчитаны по прежним правилам. Чтобы продолжить, подтвердите согласие: банк заново соберёт данные и пересчитает
+        условия. Выданные ранее условия до этого принять нельзя.
+      </p>
+      <ConsentCheckbox text={consentText} checked={agree} onChange={setAgree} />
+      {error && <ErrorBox>{error}</ErrorBox>}
+      <div className="mt-6 flex flex-wrap gap-3">
+        <button onClick={proceed} disabled={loading || !agree} className={primaryButton}>
+          {loading ? 'Обновляем…' : 'Дать согласие и обновить условия'}
+        </button>
+        <button onClick={() => navigate(newApplicationPath(app))} className={secondaryButton}>
+          Подать новую заявку с теми же параметрами
+        </button>
+      </div>
+    </Panel>
+  );
+}
+
+function ConsentCheckbox({ text, checked, onChange }) {
+  return (
+    <label className="mt-5 flex gap-3 items-start cursor-pointer rounded-2xl bg-alfa-gray-50 p-4">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-1 h-5 w-5 accent-alfa-red" />
+      <span className="text-sm">{text}</span>
+    </label>
+  );
+}
+
+// Адрес формы с условиями прежней заявки: так можно начать заново, если продолжить её нельзя.
+function newApplicationPath(app) {
+  const query = new URLSearchParams({ amount: String(Math.round(Number(app.amount))), term: String(app.term_months) });
+  if (app.purpose) query.set('purpose', app.purpose);
+  return `/apply/${encodeURIComponent(app.product_id)}?${query}`;
 }
 
 // Подписание имитируется: код показываем прямо на экране, внешние СМС кейс запрещает.

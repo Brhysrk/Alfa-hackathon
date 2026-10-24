@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { login, USE_MOCKS } from '../api/client';
 import AlfaLogo from '../components/AlfaLogo';
+import MockBanner from '../components/MockBanner';
 import ThemeToggle from '../components/ThemeToggle';
 
 // Экран входа. После успешного входа вызывает onLogin(username),
@@ -49,7 +50,9 @@ export default function LoginPage({ onLogin, notice = '' }) {
   }
 
   return (
-    <div className="min-h-screen flex bg-alfa-gray-50 text-ink">
+    <div className="min-h-screen bg-alfa-gray-50 text-ink">
+    <MockBanner />
+    <div className="min-h-screen flex">
       {/* Левая красная панель, на узком экране скрыта */}
       <aside className="hidden lg:flex lg:w-[44%] flex-col justify-between bg-alfa-red text-white p-12">
         <AlfaLogo inverted />
@@ -132,6 +135,7 @@ export default function LoginPage({ onLogin, notice = '' }) {
         </div>
       </main>
     </div>
+    </div>
   );
 }
 
@@ -155,19 +159,31 @@ function Field({ label, value, onChange, type = 'text', action, ...props }) {
 
 const DEMO_PASSWORD = import.meta.env.VITE_DEMO_PASSWORD || '';
 
-// Демо-учётки, одинаковые для моков и настоящего бэка (API v0.4).
-// Исход указан для типовой заявки компании, ручной разбор решает сотрудник.
+// Демо-учётки, одинаковые для моков и настоящего бэка.
+// outcome: исход типовой заявки компании на настоящем backend (политика demo-0.5.0), mockOutcome: исход в режиме заглушек.
+// Заглушки записаны с прежней версии политики и не пересчитывают решение, поэтому исходы местами отличаются.
+// Ручной разбор решает сотрудник.
 const DEMO_ACCOUNTS = [
   { username: 'manager01@alfa-demo.test', title: 'Кредитный специалист', role: 'bank' },
-  { username: 'demo01@alfa-demo.test', title: 'ООО «Ромашка Логистик»', outcome: 'approved' },
-  { username: 'demo02@alfa-demo.test', title: 'ИП Петров А. В.', outcome: 'counter_offer' },
-  { username: 'demo03@alfa-demo.test', title: 'ООО «Вектор Строй»', outcome: 'info_requested' },
+  { username: 'demo01@alfa-demo.test', title: 'ООО «Ромашка Логистик»', outcome: 'counter_offer', mockOutcome: 'approved' },
+  { username: 'demo02@alfa-demo.test', title: 'ИП Петров А. В.', outcome: 'rejected', mockOutcome: 'counter_offer' },
+  {
+    username: 'demo03@alfa-demo.test',
+    title: 'ООО «Вектор Строй»',
+    outcome: 'info_requested',
+    note: 'БКИ не отвечает с первого раза: проверка повторяет запрос сама',
+  },
   { username: 'demo04@alfa-demo.test', title: 'ООО «Гермес Трейд»', outcome: 'rejected' },
   { username: 'demo05@alfa-demo.test', title: 'ООО «Старт Ап»', outcome: 'rejected' },
   { username: 'demo06@alfa-demo.test', title: 'ИП Иванова М. С.', outcome: 'manual_review' },
-  // На настоящем бэке у demo07 ФНС не отвечает при первой заявке: показывает остановку проверки и кнопку «Повторить».
-  { username: 'demo07@alfa-demo.test', title: 'ООО «Эталон Продукт»', outcome: USE_MOCKS ? 'approved' : 'retry' },
-  { username: 'demo08@alfa-demo.test', title: 'ООО «Техно Маш»', outcome: 'approved' },
+  { username: 'demo07@alfa-demo.test', title: 'ООО «Эталон Продукт»', outcome: 'rejected', mockOutcome: 'approved' },
+  {
+    username: 'demo08@alfa-demo.test',
+    title: 'ООО «Техно Маш»',
+    outcome: 'retry',
+    mockOutcome: 'approved',
+    note: 'ФНС недоступна: проверка остановится, после «Повторить» придёт встречное предложение',
+  },
   { username: 'demo09@alfa-demo.test', title: 'ИП Сидоров Н. А.', outcome: 'manual_review' },
   { username: 'demo10@alfa-demo.test', title: 'ООО «Берег»', outcome: 'rejected' },
   { username: 'demo11@alfa-demo.test', title: 'ООО «Кофеин»', outcome: 'manual_review' },
@@ -192,15 +208,21 @@ function DemoAccounts({ accounts, hint, onPick, disabled }) {
             <span>
               <span className="block font-medium">{account.title}</span>
               <span className="block text-sm text-alfa-gray-500">{account.username}</span>
+              {!USE_MOCKS && account.note && <span className="block text-xs text-alfa-gray-500">{account.note}</span>}
             </span>
-            <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${OUTCOME_STYLES[account.role === 'bank' ? 'bank' : account.outcome]}`}>
-              {OUTCOME_LABELS[account.role === 'bank' ? 'bank' : account.outcome]}
+            <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${OUTCOME_STYLES[outcomeOf(account)]}`}>
+              {OUTCOME_LABELS[outcomeOf(account)]}
             </span>
           </button>
         ))}
       </div>
     </section>
   );
+}
+
+function outcomeOf(account) {
+  if (account.role === 'bank') return 'bank';
+  return USE_MOCKS ? (account.mockOutcome ?? account.outcome) : account.outcome;
 }
 
 const OUTCOME_LABELS = {
