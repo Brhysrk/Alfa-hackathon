@@ -405,6 +405,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/SubmitIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -455,6 +472,61 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/AdditionalInfo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/applications/{application_id}/continue": {
+      "post": {
+        "summary": "Continue Application",
+        "description": "Продолжение старой заявки (до версии 0.5): согласие клиента, сбор снимка данных и пересчёт условий.",
+        "operationId": "continue_application_applications__application_id__continue_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "application_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Application Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitIn"
               }
             }
           }
@@ -753,6 +825,54 @@
         }
       }
     },
+    "/bank/applications/{application_id}/refresh-data": {
+      "post": {
+        "tags": [
+          "bank"
+        ],
+        "summary": "Refresh Data",
+        "description": "Сотрудник запрашивает свежие данные источников (например, после снятия ограничения по счёту) и пересчёт.",
+        "operationId": "refresh_data_bank_applications__application_id__refresh_data_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "application_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Application Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankApplicationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/bank/applications/{application_id}/decision": {
       "post": {
         "tags": [
@@ -885,6 +1005,17 @@
     "schemas": {
       "AdditionalInfo": {
         "properties": {
+          "consent_bki": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consent Bki"
+          },
           "has_bank_statement": {
             "anyOf": [
               {
@@ -1081,6 +1212,11 @@
               }
             ],
             "title": "Signing Code"
+          },
+          "consent_required": {
+            "type": "boolean",
+            "title": "Consent Required",
+            "default": false
           },
           "steps": {
             "items": {
@@ -1340,6 +1476,11 @@
             ],
             "title": "Signing Code"
           },
+          "consent_required": {
+            "type": "boolean",
+            "title": "Consent Required",
+            "default": false
+          },
           "steps": {
             "items": {
               "$ref": "#/components/schemas/BankStepOut"
@@ -1509,6 +1650,18 @@
                 "type": "null"
               }
             ]
+          },
+          "population_exception": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Population Exception"
           }
         },
         "additionalProperties": false,

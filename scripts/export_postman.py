@@ -1,7 +1,9 @@
 """Собирает Postman-коллекцию основных запросов: docs/alfa-credit-cabinet.postman_collection.json.
 
-Коллекция повторяет путь из docs/demo-guide.md: вход, профиль и лимиты, заявка с согласием, повтор проверки,
-дозапрос, принятие и подписание, ассистент, кабинет сотрудника. Токены и номер заявки сохраняются в переменные
+Коллекция состоит из независимых сценариев (папок). Каждая папка сама входит под нужной учёткой, создаёт
+свою заявку и доводит её до конца, поэтому любую можно запустить отдельно в Collection Runner или вручную
+сверху вниз внутри папки. Фоновая обработка заявки ждётся опросом: запрос «Статус заявки» повторяется
+(`pm.execution.setNextRequest`), пока next_action = wait_check. Токены и номер заявки сохраняются в переменные
 коллекции тест-скриптами запросов. Запуск: python scripts/export_postman.py [--check].
 """
 import argparse
@@ -42,58 +44,149 @@ def save(variable, expression, code=200):
             f"pm.collectionVariables.set('{variable}', {expression});"]
 
 
+def outcome_test(statuses, next_action=None):
+    """Проверка исхода после опроса: статус из списка (и, если нужно, ожидаемое next_action)."""
+    lines = ["const app = pm.response.json();",
+             f"pm.test('status {" / ".join(statuses)}', () => pm.expect(app.status).to.be.oneOf({json.dumps(statuses)}));"]
+    if next_action:
+        lines.append(f"pm.test('next_action {next_action}', () => pm.expect(app.next_action).to.eql('{next_action}'));")
+    return lines
+
+
+def poll(statuses, next_action=None, name="Статус заявки: ждём окончания проверки", token="token"):
+    """Опрос заявки, пока идёт фоновая проверка (next_action = wait_check), затем проверка исхода."""
+    tests = ["const app = pm.response.json();",
+             "const tries = Number(pm.collectionVariables.get('polls') || 0);",
+             "if (app.next_action === 'wait_check' && tries < 40) {",
+             "  pm.collectionVariables.set('polls', tries + 1);",
+             "  setTimeout(() => {}, 1000);",
+             "  pm.execution.setNextRequest(pm.info.requestName);",
+             "} else {",
+             "  pm.collectionVariables.set('polls', 0);"]
+    tests += ["  " + line for line in outcome_test(statuses, next_action)[1:]]
+    tests.append("}")
+    return request(name, "GET", APP, tests=tests, token=token,
+                   description="Повторяется сам, пока заявка обрабатывается в фоне (next_action = wait_check, не больше 40 раз).")
+
+
 APP = "/applications/{{application_id}}"
+
+
+def login(name, who, password="{{demo_password}}", variable="token"):
+    return request(name, "POST", "/auth/login", {"username": who, "password": password}, auth=False,
+                   tests=save(variable, "pm.response.json().access_token"))
+
+
+def create(product, amount, term, purpose):
+    return request("Создать черновик (компания берётся из входа)", "POST", "/applications",
+                   {"product_id": product, "amount": amount, "term_months": term, "purpose": purpose},
+                   tests=save("application_id", "pm.response.json().id", 201))
+
+
+def submit(description=""):
+    return request("Отправить с согласием на запрос в БКИ", "POST", APP + "/submit", {"consent_bki": True},
+                   tests=status_test(200), description=description)
+
+
 COLLECTION = {
     "info": {
         "name": "Умный кредитный кабинет: основные запросы",
-        "description": "Путь заявки от входа до выдачи и кабинет сотрудника. Перед запуском задайте переменную demo_password "
-                       "(DEMO_PASSWORD из .env). Запросы выполняйте сверху вниз. client_login: demo01…demo12@alfa-demo.test; "
-                       "demo07 показывает сбой ФНС и «Повторить проверку».",
+        "description": "Независимые сценарии: у каждой папки свой вход, своя заявка и свой ожидаемый исход, поэтому порядок "
+                       "папок не важен. Перед запуском задайте переменную demo_password (DEMO_PASSWORD из .env). "
+                       "Внутри папки запросы идут сверху вниз; «Статус заявки» повторяется сам, пока идёт фоновая проверка. "
+                       "Исходы указаны для политики demo-0.5.0: при её изменении (backend/app/policies/demo.json) "
+                       "ожидания тестов в запросах нужно обновить. Сценарии A и E выдают кредит и тем самым расходуют лимит клиента "
+                       "(принятые и выданные кредиты учитываются вместе с БКИ), поэтому повторный запуск на той же базе даст другой "
+                       "исход: для повтора сбросьте базу стенда или войдите под другой учёткой.",
         "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
     "variable": [
         {"key": "base_url", "value": "http://localhost:8000"},
         {"key": "demo_password", "value": ""},
-        {"key": "client_login", "value": "demo01@alfa-demo.test"},
-        {"key": "bank_login", "value": "manager01@alfa-demo.test"},
-        {"key": "token", "value": ""}, {"key": "bank_token", "value": ""}, {"key": "application_id", "value": ""}],
+        {"key": "token", "value": ""}, {"key": "bank_token", "value": ""},
+        {"key": "application_id", "value": ""}, {"key": "polls", "value": "0"}],
     "item": [
-        {"name": "1. Вход", "item": [
-            request("Вход клиента", "POST", "/auth/login", {"username": "{{client_login}}", "password": "{{demo_password}}"},
-                    auth=False, tests=save("token", "pm.response.json().access_token")),
-            request("Вход сотрудника", "POST", "/auth/login", {"username": "{{bank_login}}", "password": "{{demo_password}}"},
-                    auth=False, tests=save("bank_token", "pm.response.json().access_token"))]},
-        {"name": "2. Профиль и каталог", "item": [
-            request("Кто я и какая компания (из досье банка)", "GET", "/me", tests=status_test(200)),
+        {"name": "0. Справочники без входа", "item": [
+            request("Состояние сервиса", "GET", "/health", auth=False, tests=status_test(200)),
             request("Каталог продуктов", "GET", "/products", auth=False, tests=status_test(200)),
-            request("Предварительные лимиты по оборотам", "GET", "/me/offers", tests=status_test(200))]},
-        {"name": "3. Заявка клиента", "item": [
-            request("Создать черновик (компания из входа)", "POST", "/applications",
-                    {"product_id": "OBOR", "amount": "10000000.00", "term_months": 24, "purpose": "Пополнение оборотных средств"},
-                    tests=save("application_id", "pm.response.json().id", 201)),
-            request("Изменить черновик", "PATCH", APP, {"amount": "8000000.00"}, tests=status_test(200)),
+            request("Статус ассистента", "GET", "/assistant/status", auth=False, tests=status_test(200))]},
+        {"name": "A. Одобрение и выдача (demo01, 8 млн; расходует лимит)", "item": [
+            login("Вход клиента demo01", "demo01@alfa-demo.test"),
+            request("Кто я и какая компания (из досье банка)", "GET", "/me", tests=status_test(200)),
+            request("Предварительные лимиты по оборотам и денежному потоку", "GET", "/me/offers", tests=status_test(200)),
+            create("OBOR", "10000000.00", 24, "Пополнение оборотных средств"),
+            request("Изменить черновик: 8 млн", "PATCH", APP, {"amount": "8000000.00"}, tests=status_test(200),
+                    description="10 млн по политике demo-0.5.0 получают встречное предложение (см. сценарий B), 8 млн одобряются."),
             request("Отправить без согласия (422)", "POST", APP + "/submit", {"consent_bki": False}, tests=status_test(422)),
-            request("Отправить с согласием на запрос в БКИ", "POST", APP + "/submit", {"consent_bki": True}, tests=status_test(200),
-                    description="Ответ приходит сразу, этапы идут в фоне: опрашивайте «Статус заявки», пока next_action = wait_check."),
-            request("Статус заявки и журнал этапов", "GET", APP, tests=status_test(200)),
-            request("Повторить проверку после сбоя источника", "POST", APP + "/retry", tests=status_test(200),
-                    description="Нужен, если next_action = retry_check (например, у demo07)."),
-            request("Ответить на дозапрос", "POST", APP + "/info", {"has_bank_statement": True, "has_financial_statements": True},
-                    description="Только если статус info_requested (например, у demo03). Передаются ровно запрошенные поля."),
+            submit("Ответ приходит сразу, этапы идут в фоне."),
+            poll(["approved"], "accept_or_decline"),
             request("Принять условия", "POST", APP + "/accept", tests=status_test(200)),
-            request("Отказаться от предложения", "POST", APP + "/decline"),
             request("Подписать (код 1234)", "POST", APP + "/sign", {"code": "1234"}, tests=status_test(200)),
-            request("Мои заявки", "GET", "/applications?limit=20&offset=0", tests=status_test(200))]},
-        {"name": "4. Ассистент", "item": [
-            request("Статус ассистента", "GET", "/assistant/status", auth=False, tests=status_test(200)),
-            request("Вопрос по заявке", "POST", APP + "/assistant",
+            request("Мои заявки", "GET", "/applications?limit=20&offset=0", tests=status_test(200)),
+            request("Вопрос ассистенту", "POST", APP + "/assistant",
                     {"messages": [{"role": "user", "content": "Сколько я буду платить в месяц?"}]}, tests=status_test(200))]},
-        {"name": "5. Кабинет сотрудника", "item": [
-            request("Очередь: ждут решения", "GET", "/bank/applications?status=manual_review&limit=20", token="bank_token", tests=status_test(200)),
-            request("Карточка заявки: снимок, источники, журнал", "GET", "/bank" + APP, token="bank_token", tests=status_test(200)),
-            request("Решение: встречное предложение", "POST", "/bank" + APP + "/decision",
-                    {"outcome": "counter_offer", "approved_amount": "2000000.00", "term_months": 24, "rate": 20,
-                     "reasons": ["Условия проверены сотрудником"], "comment": "Внутренняя проверка"},
-                    token="bank_token", description="Только для заявки в manual_review (например, у demo11).")]}]}
+        {"name": "B. Отказ по денежному потоку (demo02)", "item": [
+            login("Вход клиента demo02", "demo02@alfa-demo.test"),
+            create("OBOR", "15000000.00", 12, "Пополнение оборотных средств"),
+            submit(),
+            poll(["rejected"], "none"),
+            request("Причины отказа в журнале этапов", "GET", APP, tests=status_test(200),
+                    description="Платёж по кредитам в других банках (45 тыс. ₽) больше доступного денежного потока (42,7 тыс. ₽): "
+                                "подтверждённая нехватка потока означает отказ, встречное предложение не строится.")]},
+        {"name": "C. Дозапрос данных (demo03)", "item": [
+            login("Вход клиента demo03", "demo03@alfa-demo.test"),
+            create("OBOR", "5000000.00", 18, "Закупка товара и сырья"),
+            submit("БКИ при первом запросе не отвечает: проверка повторяет запрос сама."),
+            poll(["info_requested"], "provide_info"),
+            request("Ответить на дозапрос", "POST", APP + "/info", {"has_bank_statement": True, "has_financial_statements": True},
+                    tests=status_test(200), description="Передаются ровно запрошенные поля (info_request.fields)."),
+            poll(["approved", "counter_offer", "rejected", "manual_review"], name="Статус заявки после дозапроса")]},
+        {"name": "D. Сбой источника и повтор проверки (demo08)", "item": [
+            login("Вход клиента demo08", "demo08@alfa-demo.test"),
+            create("INV", "25000000.00", 60, "Покупка оборудования"),
+            submit("ФНС недоступна: проверка остановится, заявка останется в submitted."),
+            poll(["submitted"], "retry_check", name="Статус: проверка остановилась"),
+            request("Повторить проверку", "POST", APP + "/retry", tests=status_test(200),
+                    description="Запрашиваются только недостающие источники, полученные ответы берутся из снимка."),
+            poll(["counter_offer"], "accept_or_decline", name="Статус заявки после повтора"),
+            request("Отказаться от предложения", "POST", APP + "/decline", tests=status_test(200),
+                    description="Предложение не резервирует лимит, поэтому сценарий можно повторять.")]},
+        {"name": "E. Ручное решение сотрудника (demo06 + manager01; расходует лимит)", "item": [
+            login("Вход клиента demo06", "demo06@alfa-demo.test"),
+            create("EXP", "150000.00", 12, "Закупка товара"),
+            submit(),
+            poll(["manual_review"], "wait_review"),
+            login("Вход сотрудника", "manager01@alfa-demo.test", variable="bank_token"),
+            request("Очередь: ждут решения", "GET", "/bank/applications?status=manual_review&limit=20", token="bank_token",
+                    tests=status_test(200)),
+            request("Карточка: снимок, источники, применимость модели, журнал", "GET", "/bank" + APP, token="bank_token",
+                    tests=status_test(200)),
+            request("Решение: одобрить 150 000 ₽ на 12 мес. под 28%", "POST", "/bank" + APP + "/decision",
+                    {"outcome": "approved", "approved_amount": "150000.00", "term_months": 12, "rate": 28,
+                     "reasons": ["Сведения проверены кредитным специалистом"], "comment": "Внутренняя проверка завершена"},
+                    token="bank_token", tests=status_test(200),
+                    description="Платёж должен помещаться в допустимую нагрузку (доля оборота и покрытие потоком). Для заявки вне "
+                                "популяции модели (массовый адрес) добавьте поле population_exception (не короче 20 символов); "
+                                "при ограничении по счёту одобрение невозможно, пока данные не обновлены."),
+            request("Статус заявки глазами клиента", "GET", APP, tests=outcome_test(["approved"], "accept_or_decline")),
+            request("Принять условия", "POST", APP + "/accept", tests=status_test(200)),
+            request("Подписать (код 1234)", "POST", APP + "/sign", {"code": "1234"}, tests=status_test(200))]},
+        {"name": "F. По ситуации (не часть сквозных сценариев)", "item": [
+            login("Вход клиента demo01", "demo01@alfa-demo.test"),
+            request("Продолжить заявку прошлой версии: согласие и пересчёт", "POST", APP + "/continue", {"consent_bki": True},
+                    description="Для заявки, созданной до версии 0.5 (в списке consent_required = true). У обычной заявки ответ 409: "
+                                "продолжение не требуется. Подставьте её id в переменную application_id."),
+            login("Вход сотрудника", "manager01@alfa-demo.test", variable="bank_token"),
+            request("Свежие данные источников и пересчёт заявки", "POST", "/bank" + APP + "/refresh-data", token="bank_token",
+                    description="Для заявки в manual_review: источники запрашиваются заново, заявка пересчитывается и снова приходит "
+                                "на ручной разбор. Нужен, чтобы подтвердить снятие ограничения по счёту (account_suspended), пока оно "
+                                "блокирует одобрение. Подставьте id заявки в application_id."),
+            request("Решение вне популяции модели (массовый адрес)", "POST", "/bank" + APP + "/decision",
+                    {"outcome": "approved", "approved_amount": "150000.00", "term_months": 12, "rate": 28,
+                     "reasons": ["Сведения проверены кредитным специалистом"], "comment": "Внутренняя проверка завершена",
+                     "population_exception": "Адрес подтверждён договором аренды и выпиской из ЕГРН"},
+                    token="bank_token",
+                    description="population_exception (не короче 20 символов) нужен, когда у компании массовый адрес: модель для таких "
+                                "заявок не валидирована, основание сохраняется в аудите решения.")]}]}
 
 
 def main():

@@ -221,3 +221,26 @@ def test_every_status_has_an_action_and_every_pending_status_renders(settings):
             assert shown.status_code == 200 and shown.json()["next_action"] == "wait_check", status
             reply = c.post(url + "/assistant", headers=h, json={})
             assert reply.status_code == 200 and "Проверка идёт" in reply.json()["answer"], status
+
+
+def test_a_finished_run_is_never_reported_as_stopped(settings):
+    """Гонка чтения: заявку загрузили «в обработке», пока шёл запуск, а к проверке живого запуска он уже завершился."""
+    with TestClient(create_app(settings)) as c:
+        pipeline = c.app.state.pipeline
+        h = auth(c)
+        url = create(c, h)
+        application_id = application_id_of(url)
+        with Session(c.app.state.engine) as session:
+            stale = session.get(Application, application_id)
+            stale.status = "scoring"  # объект, загруженный до окончания запуска
+            session.expunge(stale)
+        with Session(c.app.state.engine) as session:
+            session.get(Application, application_id).status = "approved"  # запуск записал итог и снял запись о запуске
+            session.commit()
+        with Session(c.app.state.engine) as session:
+            assert pipeline.failed(session, stale) is False
+        with Session(c.app.state.engine) as session:  # а настоящий останов по-прежнему виден
+            session.get(Application, application_id).status = "scoring"
+            session.commit()
+        with Session(c.app.state.engine) as session:
+            assert pipeline.failed(session, session.get(Application, application_id)) is True

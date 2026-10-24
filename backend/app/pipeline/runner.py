@@ -214,8 +214,15 @@ class Pipeline:
         return bool(steps) and steps[-1].status == "failed"
 
     def failed(self, session, item):
-        """Обработка остановилась (сбой или потерянный запуск) и ждёт повтора: живого запуска нет."""
-        return item.status in PROCESSING and not self.is_active(session, item.id)
+        """Обработка остановилась (сбой или потерянный запуск) и ждёт повтора: живого запуска нет.
+
+        Порядок чтения важен: сначала запись о запуске, потом статус из БД. Запуск удаляет запись уже после записи
+        итогового статуса, поэтому так нельзя увидеть «в обработке» без живого запуска у заявки, которую только что
+        решили (иначе клиент на мгновение видел бы «Проверка остановилась», а экран переставал опрашивать сервер).
+        """
+        active = self.is_active(session, item.id)
+        status = session.execute(select(Application.status).where(Application.id == item.id)).scalar_one()
+        return status in PROCESSING and not active
 
     def _record(self, session, item, run_id, step, status, started, summary, details):
         session.add(PipelineStep(application_id=item.id, run_id=run_id, step=step, status=status, started_at=started,

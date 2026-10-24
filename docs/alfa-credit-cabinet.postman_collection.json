@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Умный кредитный кабинет: основные запросы",
-    "description": "Путь заявки от входа до выдачи и кабинет сотрудника. Перед запуском задайте переменную demo_password (DEMO_PASSWORD из .env). Запросы выполняйте сверху вниз. client_login: demo01…demo12@alfa-demo.test; demo07 показывает сбой ФНС и «Повторить проверку».",
+    "description": "Независимые сценарии: у каждой папки свой вход, своя заявка и свой ожидаемый исход, поэтому порядок папок не важен. Перед запуском задайте переменную demo_password (DEMO_PASSWORD из .env). Внутри папки запросы идут сверху вниз; «Статус заявки» повторяется сам, пока идёт фоновая проверка. Исходы указаны для политики demo-0.5.0: при её изменении (backend/app/policies/demo.json) ожидания тестов в запросах нужно обновить. Сценарии A и E выдают кредит и тем самым расходуют лимит клиента (принятые и выданные кредиты учитываются вместе с БКИ), поэтому повторный запуск на той же базе даст другой исход: для повтора сбросьте базу стенда или войдите под другой учёткой.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -14,14 +14,6 @@
       "value": ""
     },
     {
-      "key": "client_login",
-      "value": "demo01@alfa-demo.test"
-    },
-    {
-      "key": "bank_login",
-      "value": "manager01@alfa-demo.test"
-    },
-    {
       "key": "token",
       "value": ""
     },
@@ -32,135 +24,33 @@
     {
       "key": "application_id",
       "value": ""
+    },
+    {
+      "key": "polls",
+      "value": "0"
     }
   ],
   "item": [
     {
-      "name": "1. Вход",
+      "name": "0. Справочники без входа",
       "item": [
         {
-          "name": "Вход клиента",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/auth/login",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "auth",
-                "login"
-              ]
-            },
-            "description": "",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"username\": \"{{client_login}}\",\n  \"password\": \"{{demo_password}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "auth": {
-              "type": "noauth"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('status 200', () => pm.response.to.have.status(200));",
-                  "pm.collectionVariables.set('token', pm.response.json().access_token);"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Вход сотрудника",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/auth/login",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "auth",
-                "login"
-              ]
-            },
-            "description": "",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"username\": \"{{bank_login}}\",\n  \"password\": \"{{demo_password}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "auth": {
-              "type": "noauth"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('status 200', () => pm.response.to.have.status(200));",
-                  "pm.collectionVariables.set('bank_token', pm.response.json().access_token);"
-                ]
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "name": "2. Профиль и каталог",
-      "item": [
-        {
-          "name": "Кто я и какая компания (из досье банка)",
+          "name": "Состояние сервиса",
           "request": {
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/me",
+              "raw": "{{base_url}}/health",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
-                "me"
+                "health"
               ]
             },
             "description": "",
             "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{token}}",
-                  "type": "string"
-                }
-              ]
+              "type": "noauth"
             }
           },
           "event": [
@@ -207,7 +97,129 @@
           ]
         },
         {
-          "name": "Предварительные лимиты по оборотам",
+          "name": "Статус ассистента",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/assistant/status",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "assistant",
+                "status"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "A. Одобрение и выдача (demo01, 8 млн; расходует лимит)",
+      "item": [
+        {
+          "name": "Вход клиента demo01",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"demo01@alfa-demo.test\",\n  \"password\": \"{{demo_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Кто я и какая компания (из досье банка)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "me"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Предварительные лимиты по оборотам и денежному потоку",
           "request": {
             "method": "GET",
             "header": [],
@@ -244,14 +256,9 @@
               }
             }
           ]
-        }
-      ]
-    },
-    {
-      "name": "3. Заявка клиента",
-      "item": [
+        },
         {
-          "name": "Создать черновик (компания из входа)",
+          "name": "Создать черновик (компания берётся из входа)",
           "request": {
             "method": "POST",
             "header": [
@@ -304,7 +311,7 @@
           ]
         },
         {
-          "name": "Изменить черновик",
+          "name": "Изменить черновик: 8 млн",
           "request": {
             "method": "PATCH",
             "header": [
@@ -323,7 +330,7 @@
                 "{{application_id}}"
               ]
             },
-            "description": "",
+            "description": "10 млн по политике demo-0.5.0 получают встречное предложение (см. сценарий B), 8 млн одобряются.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"amount\": \"8000000.00\"\n}",
@@ -431,7 +438,7 @@
                 "submit"
               ]
             },
-            "description": "Ответ приходит сразу, этапы идут в фоне: опрашивайте «Статус заявки», пока next_action = wait_check.",
+            "description": "Ответ приходит сразу, этапы идут в фоне.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"consent_bki\": true\n}",
@@ -465,7 +472,7 @@
           ]
         },
         {
-          "name": "Статус заявки и журнал этапов",
+          "name": "Статус заявки: ждём окончания проверки",
           "request": {
             "method": "GET",
             "header": [],
@@ -479,7 +486,7 @@
                 "{{application_id}}"
               ]
             },
-            "description": "",
+            "description": "Повторяется сам, пока заявка обрабатывается в фоне (next_action = wait_check, не больше 40 раз).",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -497,94 +504,21 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                  "const app = pm.response.json();",
+                  "const tries = Number(pm.collectionVariables.get('polls') || 0);",
+                  "if (app.next_action === 'wait_check' && tries < 40) {",
+                  "  pm.collectionVariables.set('polls', tries + 1);",
+                  "  setTimeout(() => {}, 1000);",
+                  "  pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "  pm.collectionVariables.set('polls', 0);",
+                  "  pm.test('status approved', () => pm.expect(app.status).to.be.oneOf([\"approved\"]));",
+                  "  pm.test('next_action accept_or_decline', () => pm.expect(app.next_action).to.eql('accept_or_decline'));",
+                  "}"
                 ]
               }
             }
           ]
-        },
-        {
-          "name": "Повторить проверку после сбоя источника",
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": {
-              "raw": "{{base_url}}/applications/{{application_id}}/retry",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "applications",
-                "{{application_id}}",
-                "retry"
-              ]
-            },
-            "description": "Нужен, если next_action = retry_check (например, у demo07).",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{token}}",
-                  "type": "string"
-                }
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('status 200', () => pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Ответить на дозапрос",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/applications/{{application_id}}/info",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "applications",
-                "{{application_id}}",
-                "info"
-              ]
-            },
-            "description": "Только если статус info_requested (например, у demo03). Передаются ровно запрошенные поля.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"has_bank_statement\": true,\n  \"has_financial_statements\": true\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{token}}",
-                  "type": "string"
-                }
-              ]
-            }
-          }
         },
         {
           "name": "Принять условия",
@@ -625,35 +559,6 @@
               }
             }
           ]
-        },
-        {
-          "name": "Отказаться от предложения",
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": {
-              "raw": "{{base_url}}/applications/{{application_id}}/decline",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "applications",
-                "{{application_id}}",
-                "decline"
-              ]
-            },
-            "description": "",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{token}}",
-                  "type": "string"
-                }
-              ]
-            }
-          }
         },
         {
           "name": "Подписать (код 1234)",
@@ -756,46 +661,9 @@
               }
             }
           ]
-        }
-      ]
-    },
-    {
-      "name": "4. Ассистент",
-      "item": [
-        {
-          "name": "Статус ассистента",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{base_url}}/assistant/status",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "assistant",
-                "status"
-              ]
-            },
-            "description": "",
-            "auth": {
-              "type": "noauth"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('status 200', () => pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
         },
         {
-          "name": "Вопрос по заявке",
+          "name": "Вопрос ассистенту",
           "request": {
             "method": "POST",
             "header": [
@@ -851,8 +719,1152 @@
       ]
     },
     {
-      "name": "5. Кабинет сотрудника",
+      "name": "B. Отказ по денежному потоку (demo02)",
       "item": [
+        {
+          "name": "Вход клиента demo02",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"demo02@alfa-demo.test\",\n  \"password\": \"{{demo_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Создать черновик (компания берётся из входа)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/applications",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "applications"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_id\": \"OBOR\",\n  \"amount\": \"15000000.00\",\n  \"term_months\": 12,\n  \"purpose\": \"Пополнение оборотных средств\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('application_id', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Отправить с согласием на запрос в БКИ",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/applications/{{application_id}}/submit",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "applications",
+                "{{application_id}}",
+                "submit"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"consent_bki\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Статус заявки: ждём окончания проверки",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/applications/{{application_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "applications",
+                "{{application_id}}"
+              ]
+            },
+            "description": "Повторяется сам, пока заявка обрабатывается в фоне (next_action = wait_check, не больше 40 раз).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const app = pm.response.json();",
+                  "const tries = Number(pm.collectionVariables.get('polls') || 0);",
+                  "if (app.next_action === 'wait_check' && tries < 40) {",
+                  "  pm.collectionVariables.set('polls', tries + 1);",
+                  "  setTimeout(() => {}, 1000);",
+                  "  pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "  pm.collectionVariables.set('polls', 0);",
+                  "  pm.test('status rejected', () => pm.expect(app.status).to.be.oneOf([\"rejected\"]));",
+                  "  pm.test('next_action none', () => pm.expect(app.next_action).to.eql('none'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Причины отказа в журнале этапов",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/applications/{{application_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "applications",
+                "{{application_id}}"
+              ]
+            },
+            "description": "Платёж по кредитам в других банках (45 тыс. ₽) больше доступного денежного потока (42,7 тыс. ₽): подтверждённая нехватка потока означает отказ, встречное предложение не строится.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "C. Дозапрос данных (demo03)",
+      "item": [
+        {
+          "name": "Вход клиента demo03",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"demo03@alfa-demo.test\",\n  \"password\": \"{{demo_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Создать черновик (компания берётся из входа)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/applications",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "applications"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_id\": \"OBOR\",\n  \"amount\": \"5000000.00\",\n  \"term_months\": 18,\n  \"purpose\": \"Закупка товара и сырья\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('application_id', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Отправить с согласием на запрос в БКИ",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/applications/{{application_id}}/submit",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "applications",
+                "{{application_id}}",
+                "submit"
+              ]
+            },
+            "description": "БКИ при первом запросе не отвечает: проверка повторяет запрос сама.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"consent_bki\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Статус заявки: ждём окончания проверки",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/applications/{{application_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "applications",
+                "{{application_id}}"
+              ]
+            },
+            "description": "Повторяется сам, пока заявка обрабатывается в фоне (next_action = wait_check, не больше 40 раз).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const app = pm.response.json();",
+                  "const tries = Number(pm.collectionVariables.get('polls') || 0);",
+                  "if (app.next_action === 'wait_check' && tries < 40) {",
+                  "  pm.collectionVariables.set('polls', tries + 1);",
+                  "  setTimeout(() => {}, 1000);",
+                  "  pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "  pm.collectionVariables.set('polls', 0);",
+                  "  pm.test('status info_requested', () => pm.expect(app.status).to.be.oneOf([\"info_requested\"]));",
+                  "  pm.test('next_action provide_info', () => pm.expect(app.next_action).to.eql('provide_info'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ответить на дозапрос",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/applications/{{application_id}}/info",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "applications",
+                "{{application_id}}",
+                "info"
+              ]
+            },
+            "description": "Передаются ровно запрошенные поля (info_request.fields).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"has_bank_statement\": true,\n  \"has_financial_statements\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Статус заявки после дозапроса",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/applications/{{application_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "applications",
+                "{{application_id}}"
+              ]
+            },
+            "description": "Повторяется сам, пока заявка обрабатывается в фоне (next_action = wait_check, не больше 40 раз).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const app = pm.response.json();",
+                  "const tries = Number(pm.collectionVariables.get('polls') || 0);",
+                  "if (app.next_action === 'wait_check' && tries < 40) {",
+                  "  pm.collectionVariables.set('polls', tries + 1);",
+                  "  setTimeout(() => {}, 1000);",
+                  "  pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "  pm.collectionVariables.set('polls', 0);",
+                  "  pm.test('status approved / counter_offer / rejected / manual_review', () => pm.expect(app.status).to.be.oneOf([\"approved\", \"counter_offer\", \"rejected\", \"manual_review\"]));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "D. Сбой источника и повтор проверки (demo08)",
+      "item": [
+        {
+          "name": "Вход клиента demo08",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"demo08@alfa-demo.test\",\n  \"password\": \"{{demo_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Создать черновик (компания берётся из входа)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/applications",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "applications"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_id\": \"INV\",\n  \"amount\": \"25000000.00\",\n  \"term_months\": 60,\n  \"purpose\": \"Покупка оборудования\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('application_id', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Отправить с согласием на запрос в БКИ",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/applications/{{application_id}}/submit",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "applications",
+                "{{application_id}}",
+                "submit"
+              ]
+            },
+            "description": "ФНС недоступна: проверка остановится, заявка останется в submitted.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"consent_bki\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Статус: проверка остановилась",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/applications/{{application_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "applications",
+                "{{application_id}}"
+              ]
+            },
+            "description": "Повторяется сам, пока заявка обрабатывается в фоне (next_action = wait_check, не больше 40 раз).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const app = pm.response.json();",
+                  "const tries = Number(pm.collectionVariables.get('polls') || 0);",
+                  "if (app.next_action === 'wait_check' && tries < 40) {",
+                  "  pm.collectionVariables.set('polls', tries + 1);",
+                  "  setTimeout(() => {}, 1000);",
+                  "  pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "  pm.collectionVariables.set('polls', 0);",
+                  "  pm.test('status submitted', () => pm.expect(app.status).to.be.oneOf([\"submitted\"]));",
+                  "  pm.test('next_action retry_check', () => pm.expect(app.next_action).to.eql('retry_check'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Повторить проверку",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/applications/{{application_id}}/retry",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "applications",
+                "{{application_id}}",
+                "retry"
+              ]
+            },
+            "description": "Запрашиваются только недостающие источники, полученные ответы берутся из снимка.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Статус заявки после повтора",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/applications/{{application_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "applications",
+                "{{application_id}}"
+              ]
+            },
+            "description": "Повторяется сам, пока заявка обрабатывается в фоне (next_action = wait_check, не больше 40 раз).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const app = pm.response.json();",
+                  "const tries = Number(pm.collectionVariables.get('polls') || 0);",
+                  "if (app.next_action === 'wait_check' && tries < 40) {",
+                  "  pm.collectionVariables.set('polls', tries + 1);",
+                  "  setTimeout(() => {}, 1000);",
+                  "  pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "  pm.collectionVariables.set('polls', 0);",
+                  "  pm.test('status counter_offer', () => pm.expect(app.status).to.be.oneOf([\"counter_offer\"]));",
+                  "  pm.test('next_action accept_or_decline', () => pm.expect(app.next_action).to.eql('accept_or_decline'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Отказаться от предложения",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/applications/{{application_id}}/decline",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "applications",
+                "{{application_id}}",
+                "decline"
+              ]
+            },
+            "description": "Предложение не резервирует лимит, поэтому сценарий можно повторять.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "E. Ручное решение сотрудника (demo06 + manager01; расходует лимит)",
+      "item": [
+        {
+          "name": "Вход клиента demo06",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"demo06@alfa-demo.test\",\n  \"password\": \"{{demo_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Создать черновик (компания берётся из входа)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/applications",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "applications"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_id\": \"EXP\",\n  \"amount\": \"150000.00\",\n  \"term_months\": 12,\n  \"purpose\": \"Закупка товара\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('application_id', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Отправить с согласием на запрос в БКИ",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/applications/{{application_id}}/submit",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "applications",
+                "{{application_id}}",
+                "submit"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"consent_bki\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Статус заявки: ждём окончания проверки",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/applications/{{application_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "applications",
+                "{{application_id}}"
+              ]
+            },
+            "description": "Повторяется сам, пока заявка обрабатывается в фоне (next_action = wait_check, не больше 40 раз).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const app = pm.response.json();",
+                  "const tries = Number(pm.collectionVariables.get('polls') || 0);",
+                  "if (app.next_action === 'wait_check' && tries < 40) {",
+                  "  pm.collectionVariables.set('polls', tries + 1);",
+                  "  setTimeout(() => {}, 1000);",
+                  "  pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "  pm.collectionVariables.set('polls', 0);",
+                  "  pm.test('status manual_review', () => pm.expect(app.status).to.be.oneOf([\"manual_review\"]));",
+                  "  pm.test('next_action wait_review', () => pm.expect(app.next_action).to.eql('wait_review'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Вход сотрудника",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"manager01@alfa-demo.test\",\n  \"password\": \"{{demo_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('bank_token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
         {
           "name": "Очередь: ждут решения",
           "request": {
@@ -903,7 +1915,7 @@
           ]
         },
         {
-          "name": "Карточка заявки: снимок, источники, журнал",
+          "name": "Карточка: снимок, источники, применимость модели, журнал",
           "request": {
             "method": "GET",
             "header": [],
@@ -943,7 +1955,7 @@
           ]
         },
         {
-          "name": "Решение: встречное предложение",
+          "name": "Решение: одобрить 150 000 ₽ на 12 мес. под 28%",
           "request": {
             "method": "POST",
             "header": [
@@ -964,10 +1976,372 @@
                 "decision"
               ]
             },
-            "description": "Только для заявки в manual_review (например, у demo11).",
+            "description": "Платёж должен помещаться в допустимую нагрузку (доля оборота и покрытие потоком). Для заявки вне популяции модели (массовый адрес) добавьте поле population_exception (не короче 20 символов); при ограничении по счёту одобрение невозможно, пока данные не обновлены.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"outcome\": \"counter_offer\",\n  \"approved_amount\": \"2000000.00\",\n  \"term_months\": 24,\n  \"rate\": 20,\n  \"reasons\": [\n    \"Условия проверены сотрудником\"\n  ],\n  \"comment\": \"Внутренняя проверка\"\n}",
+              "raw": "{\n  \"outcome\": \"approved\",\n  \"approved_amount\": \"150000.00\",\n  \"term_months\": 12,\n  \"rate\": 28,\n  \"reasons\": [\n    \"Сведения проверены кредитным специалистом\"\n  ],\n  \"comment\": \"Внутренняя проверка завершена\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bank_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Статус заявки глазами клиента",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/applications/{{application_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "applications",
+                "{{application_id}}"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const app = pm.response.json();",
+                  "pm.test('status approved', () => pm.expect(app.status).to.be.oneOf([\"approved\"]));",
+                  "pm.test('next_action accept_or_decline', () => pm.expect(app.next_action).to.eql('accept_or_decline'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Принять условия",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/applications/{{application_id}}/accept",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "applications",
+                "{{application_id}}",
+                "accept"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Подписать (код 1234)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/applications/{{application_id}}/sign",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "applications",
+                "{{application_id}}",
+                "sign"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"1234\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "F. По ситуации (не часть сквозных сценариев)",
+      "item": [
+        {
+          "name": "Вход клиента demo01",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"demo01@alfa-demo.test\",\n  \"password\": \"{{demo_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Продолжить заявку прошлой версии: согласие и пересчёт",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/applications/{{application_id}}/continue",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "applications",
+                "{{application_id}}",
+                "continue"
+              ]
+            },
+            "description": "Для заявки, созданной до версии 0.5 (в списке consent_required = true). У обычной заявки ответ 409: продолжение не требуется. Подставьте её id в переменную application_id.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"consent_bki\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Вход сотрудника",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"manager01@alfa-demo.test\",\n  \"password\": \"{{demo_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('bank_token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Свежие данные источников и пересчёт заявки",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/bank/applications/{{application_id}}/refresh-data",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bank",
+                "applications",
+                "{{application_id}}",
+                "refresh-data"
+              ]
+            },
+            "description": "Для заявки в manual_review: источники запрашиваются заново, заявка пересчитывается и снова приходит на ручной разбор. Нужен, чтобы подтвердить снятие ограничения по счёту (account_suspended), пока оно блокирует одобрение. Подставьте id заявки в application_id.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bank_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Решение вне популяции модели (массовый адрес)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/bank/applications/{{application_id}}/decision",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bank",
+                "applications",
+                "{{application_id}}",
+                "decision"
+              ]
+            },
+            "description": "population_exception (не короче 20 символов) нужен, когда у компании массовый адрес: модель для таких заявок не валидирована, основание сохраняется в аудите решения.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"outcome\": \"approved\",\n  \"approved_amount\": \"150000.00\",\n  \"term_months\": 12,\n  \"rate\": 28,\n  \"reasons\": [\n    \"Сведения проверены кредитным специалистом\"\n  ],\n  \"comment\": \"Внутренняя проверка завершена\",\n  \"population_exception\": \"Адрес подтверждён договором аренды и выпиской из ЕГРН\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
