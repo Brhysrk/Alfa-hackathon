@@ -172,7 +172,7 @@ def build_facts(application, product, company_name, features, rate, policy):
         if available > 0:
             facts["допустимая нагрузка"] = (
                 f"все платежи по кредитам не более {pct(policy['pti_cap'] * 100)} среднемесячного оборота по счёту и должны "
-                f"покрываться денежным потоком по счёту с запасом {policy['cashflow_cover_min']:g}; "
+                f"покрываться денежным потоком по счёту с запасом {str(policy['cashflow_cover_min']).replace('.', ',')}; "
                 f"с учётом текущих кредитов новый платёж не более {rub(available)} в месяц")
             facts["варианты на другой срок (предварительно, итог после повторной оценки)"] = alternatives(
                 product, rate, available, application["term_months"])
