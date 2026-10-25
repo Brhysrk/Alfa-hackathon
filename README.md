@@ -187,6 +187,7 @@ API_URL=http://localhost:8000 DEMO_PASSWORD='значение из .env' .venv/b
 | [OpenAPI](docs/openapi.json) | Схема, экспортированная из кода |
 | [Postman-коллекция](docs/alfa-credit-cabinet.postman_collection.json) | Запросы основного пути и кабинета сотрудника |
 | [Frontend](docs/frontend.md) | Подключение API и ограничения интерфейса |
+| [Деплой на неделю](docs/deploy.md) | Hugging Face Space, туннель со своего компьютера, VPS, проверка |
 | [Скоркарта](ml/scoring/README.md) | Признаки и объяснение оценки |
 | [Сторонние компоненты](THIRD_PARTY_NOTICES.md) | Зависимости и моделируемые интеграции |
 
