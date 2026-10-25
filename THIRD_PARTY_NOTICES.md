@@ -2,10 +2,10 @@
 
 Перечень прямых зависимостей приложения и основных компонентов окружения.
 Версии Python проверены по установленным пакетам, соответствующим
-`backend/requirements-tested.txt`; версии frontend — по пакетам и `pnpm-lock.yaml`.
+`backend/requirements-tested.txt`; версии frontend - по пакетам и `pnpm-lock.yaml`.
 Полные тексты лицензий и уведомления о включённых компонентах поставляются
 в соответствующих пакетах и контейнерных образах. Транзитивные Python-зависимости
-перечислены в `backend/requirements-tested.txt`, frontend — в `frontend/pnpm-lock.yaml`.
+перечислены в `backend/requirements-tested.txt`, frontend - в `frontend/pnpm-lock.yaml`.
 
 ## Python
 

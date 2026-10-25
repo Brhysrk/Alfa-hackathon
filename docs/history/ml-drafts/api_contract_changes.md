@@ -1,15 +1,15 @@
 # Предложения по контракту API (v0.1): сторона ML
 
-Архив предложений до объединения API. Текущее поведение и пути описаны в [контракте v0.5](../../docs/api-contract.md); таблицы ниже сохраняют контекст прежних веток.
+Архив предложений до объединения API. Текущее поведение и пути описаны в [контракте v0.5](../../api-contract.md); таблицы ниже сохраняют контекст прежних веток.
 
 Что проверено: фронтовый черновик [`docs/api-contract.md`](https://github.com/Brhysrk/Alfa-hackathon/blob/main/docs/api-contract.md)
 (ветка `main`, коммит `0446bb3`), бэкенд Тима (ветка `backend`, `96163a1`, `docs/frontend.md` и `docs/openapi.json`),
-контракт данных и скоринга из этой ветки ([integration_contract.md](integration_contract.md), [decision_rules_draft.md](decision_rules_draft.md)).
+контракт данных и скоринга из этой ветки ([integration_contract.md](../../../ml/docs/integration_contract.md), [decision_rules_draft.md](decision_rules_draft.md)).
 **Основной контракт в `main` мы не правили**: это предложения, которые принимает или отклоняет Алексей (автор контракта) вместе с Тимом.
 Всё, что про правила решения, остаётся черновиком до согласования с Ксенией и Лизой.
 
-Готовые данные для эндпоинтов лежат в этой ветке: [`data/synthetic/api/demo_clients.json`](../data/synthetic/api/demo_clients.json)
-и [`data/synthetic/api/products.json`](../data/synthetic/api/products.json), генерируются `python ml/export_api_catalog.py`.
+Готовые данные для эндпоинтов лежат в этой ветке: [`data/synthetic/api/demo_clients.json`](../../../ml/data/synthetic/api/demo_clients.json)
+и [`data/synthetic/api/products.json`](../../../ml/data/synthetic/api/products.json), генерируются `python ml/export_api_catalog.py`.
 
 ## 1. Сводка
 
@@ -44,7 +44,7 @@
 
 ### 2.2 Демо-клиенты
 
-Заменить `c-1…c-4` на персонажей из `demo_clients.json`. ИНН в них корректные, у каждого есть данные в мок-таблицах. Все 12 — тестовые
+Заменить `c-1…c-4` на персонажей из `demo_clients.json`. ИНН в них корректные, у каждого есть данные в мок-таблицах. Все 12 - тестовые
 учётные записи из требований кейса (логины `demo01…demo12@alfa-demo.test`, пароль в `demo_accounts.csv`).
 
 | `id` | Клиент | ИНН | Тип | Сценарий по черновику правил (не утверждён) |
@@ -92,7 +92,7 @@
 | `company.yearsInBusiness` | возраст считается по дате регистрации из мока ЕГРЮЛ | оставить для предзаполнения, в расчёте не использовать |
 | `company.employees` | в модель не входит | оставить для анкеты |
 | `company.contactPhone` | не используется | сделать необязательным (по кейсу телефон и SMS не должны быть частью сценария) |
-| `amount`, `termMonths`, `productId` | `new_payment`, `pti`, лимиты продукта | пересчитывать при любом изменении (подробно в [integration_contract.md](integration_contract.md)) |
+| `amount`, `termMonths`, `productId` | `new_payment`, `pti`, лимиты продукта | пересчитывать при любом изменении (подробно в [integration_contract.md](../../../ml/docs/integration_contract.md)) |
 
 Файл в `InfoRequest` (`type: file`) в MVP передаётся именем. Это значит: данные выписки всё равно берутся из мок-таблиц по ИНН, а
 имя файла только ставит флаг `has_bank_statement = true`. Это нужно прямо записать в контракт, иначе кажется, что файл разбирается.

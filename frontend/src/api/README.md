@@ -52,7 +52,7 @@ import { shouldPoll, statusLabel } from '../api/statuses';
 | `demo12@alfa-demo.test` | дозапрос выручки, после ответа отказ |
 | `manager01@alfa-demo.test`, `manager02@alfa-demo.test` | сотрудник банка: очередь и решения по ручному разбору |
 
-Компанию определяет вход, ИНН клиент не вводит: `getMe()` возвращает компанию, типовую заявку и текст согласия на запрос в БКИ, `getOffers()` — предварительные лимиты по продуктам. `submitApplication(id, { consent: true })` без согласия вернёт 422. Заявку прошлой версии (в ответе `consent_required: true`)
+Компанию определяет вход, ИНН клиент не вводит: `getMe()` возвращает компанию, типовую заявку и текст согласия на запрос в БКИ, `getOffers()` - предварительные лимиты по продуктам. `submitApplication(id, { consent: true })` без согласия вернёт 422. Заявку прошлой версии (в ответе `consent_required: true`)
 продолжают `continueApplication(id, { consent: true })` либо согласием в `retryApplication` и `sendInfo`; сотрудник может запросить свежие данные
 `bankRefreshData(id)`, а в `bankDecide` для заявки с массовым адресом передаётся `population_exception`.
 
