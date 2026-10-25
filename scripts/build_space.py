@@ -24,9 +24,7 @@ def main():
     OUT.mkdir(parents=True)
     for item in (ROOT / "deploy/space").iterdir():
         # Windows-checkout с CRLF ломает `#!/bin/bash` в контейнере: в образ файлы идут только с LF
-        (OUT / item.name).write_bytes(item.read_bytes().replace(b"
-", b"
-"))
+        (OUT / item.name).write_bytes(item.read_bytes().replace(b"\r\n", b"\n"))
     (OUT / "backend").mkdir()
     shutil.copy2(ROOT / "backend/requirements.txt", OUT / "backend/requirements.txt")
     shutil.copytree(ROOT / "backend/app", OUT / "backend/app", ignore=SKIP)
