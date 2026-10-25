@@ -19,6 +19,16 @@ Render, Railway и ngrok при включённом VPN не открылись
 Контейнер один: nginx отдаёт сайт и передаёт `/api` в backend, база SQLite внутри контейнера. Образ собран и проверен
 локально: `scripts/smoke.py` прошёл против него по порту 7860.
 
+**Быстрый путь:** войдите (`hf auth login`, токен с правом записи) и выполните одну команду, она создаст Space, задаст
+секреты, соберёт образ и загрузит его (пароль демо-учёток сохранится в `build/space-credentials.txt`, в вывод не
+печатается; `--private` делает Space закрытым, `--code-only` обновляет код без смены пароля):
+
+```powershell
+python scripts/deploy_space.py
+```
+
+Ниже те же шаги вручную.
+
 1. Аккаунт на huggingface.co, токен с правом записи (Settings → Access Tokens → Write). Команда `hf` уже установлена с Python.
    ```powershell
    hf auth login
