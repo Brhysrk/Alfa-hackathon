@@ -1,5 +1,8 @@
 # Умный кредитный кабинет предпринимателя
 
+**Публичный стенд: https://quick-plover-7453.a.tuna.free** (пароль демо-учёток выдаётся жюри отдельно; стенд работает, пока включён
+компьютер команды; при первом заходе Tuna один раз показывает предупреждение, нажмите «продолжить»). Как он развёрнут: [docs/deploy.md](docs/deploy.md).
+
 Прототип хакатона: клиентский кабинет и очередь сотрудника банка. Клиент выбирает продукт, подаёт заявку и видит решение
 и следующее действие, сотрудник разбирает пограничные заявки. Данные синтетические; внешние системы, документы и подписание
 имитируются, договора и перевода денег нет.
@@ -15,7 +18,7 @@ python3 scripts/init_env.py        # создаёт .env со случайным
 docker compose up --build --wait
 ```
 
-Сайт: http://localhost:5173 (запросы `/api` проходят через nginx к backend), документация API: http://localhost:8000/docs.
+На Windows вместо `python3` используйте `python` или `py`. Сайт: http://localhost:5173 (запросы `/api` проходят через nginx к backend), документация API: http://localhost:8000/docs.
 Проверка: `http://localhost:5173/api/health` возвращает `status: ok`. Остановка: `docker compose down` (без `-v`, иначе удалится база).
 
 Пароль всех учёток - значение `DEMO_PASSWORD` в `.env`. Логины перечислены на экране входа:
@@ -50,7 +53,7 @@ docker compose up --build --wait
 
 ## Запуск без Docker
 
-Нужны Python 3.12+ и Node.js 22.13+.
+Нужны Python 3.12+ и Node.js 22.13+. Команды ниже для Linux и macOS; на Windows интерпретатор лежит в `.venv\Scripts\python.exe`.
 
 ```sh
 python3 -m venv .venv && .venv/bin/python -m pip install -r backend/requirements-dev.txt

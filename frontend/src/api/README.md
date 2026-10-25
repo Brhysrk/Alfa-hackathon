@@ -16,10 +16,10 @@ import { shouldPoll, statusLabel } from '../api/statuses';
 В папке `frontend`, рядом с `package.json`:
 
 - `.env` содержит `VITE_API_URL=http://localhost:8000`, адрес бэкенда;
-- `.env.development` содержит `VITE_USE_MOCKS=true` и действует только в `npm run dev`. Сборка `npm run build` этот файл не читает, а образ Docker собирается с `VITE_USE_MOCKS=false` (переменная окружения сильнее
+- `.env.development` содержит `VITE_USE_MOCKS=true` и действует только в режиме `pnpm dev`. Сборка `pnpm build` этот файл не читает, а образ Docker собирается с `VITE_USE_MOCKS=false` (переменная окружения сильнее
   любого `.env`), поэтому в контейнерах всегда работает настоящий бэкенд.
 
-`true` включает мок, бэкенд не нужен. `false` отправляет запросы на `VITE_API_URL`. После изменения `.env` файлов перезапусти `npm run dev`.
+`true` включает мок, бэкенд не нужен. `false` отправляет запросы на `VITE_API_URL`. После изменения `.env` файлов перезапустите `pnpm dev`.
 
 ## Файлы
 
