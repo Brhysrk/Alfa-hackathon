@@ -11,8 +11,11 @@ import {
   fieldErrors,
 } from '../api/client';
 import { STAGES, statusLabel, shouldPoll } from '../api/statuses';
+import AssistantDock from '../components/AssistantDock';
 import AssistantPanel from '../components/AssistantPanel';
+import DecisionFactors from '../components/DecisionFactors';
 import { navigate } from '../router';
+import { launchConfetti } from '../utils/confetti';
 
 const POLL_MS = 2000;
 
@@ -48,7 +51,7 @@ const STATUS_HINTS = {
 
 // Экран статуса заявки. Опрашивает сервер, пока заявка в обработке,
 // и показывает решение и следующее действие клиента.
-export default function ApplicationStatus({ application: initial, productName, consentText, onBack, onProducts }) {
+export default function ApplicationStatus({ application: initial, productName, product, consentText, onBack, onProducts }) {
   const [app, setApp] = useState(initial);
   const [pollError, setPollError] = useState('');
   // Номер версии состояния: ответ опроса применяется, только если за время запроса состояние не менялось
@@ -90,7 +93,37 @@ export default function ApplicationStatus({ application: initial, productName, c
     };
   }, [polling, app.id]);
 
+  // Конфетти после подписания: один раз на заявку и только если выдача случилась только что, а не при открытии
+  // старой заявки из списка.
+  useEffect(() => {
+    if (app.status !== 'issued') return;
+    const key = `confetti-${app.id}`;
+    const event = [...(app.events || [])].reverse().find((e) => e.status === 'issued');
+    const fresh = event && Date.now() - new Date(event.created_at).getTime() < 5 * 60 * 1000;
+    try {
+      if (!fresh || sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, '1');
+    } catch {
+      if (!fresh) return;
+    }
+    launchConfetti();
+  }, [app.status, app.id, app.events]);
+
+  // Ассистент отвечает по решению, поэтому появляется, когда оно уже есть. Окно справа и кнопка в углу: переписка
+  // сохраняется при сворачивании.
+  const assistant = app.decision ? (
+    <AssistantPanel
+      key={app.status}
+      title="Вопросы по решению?"
+      subtitle="Ассистент объяснит условия и подскажет, что делать дальше"
+      placeholder="Например: почему одобрили меньшую сумму?"
+      suggestions={['Почему такое решение?', 'Как повысить шансы?']}
+      context={{ screen: 'status', application: app }}
+    />
+  ) : null;
+
   return (
+    <AssistantDock panel={assistant}>
     <main className="mx-auto max-w-6xl px-4 py-10">
       <button onClick={onBack} className="text-alfa-gray-500 hover:text-ink">
         ← Мои заявки
@@ -118,21 +151,11 @@ export default function ApplicationStatus({ application: initial, productName, c
             )}
           </section>
 
-          <Outcome app={app} onChange={change} onBack={onBack} onProducts={onProducts} consentText={consentText ?? DEFAULT_CONSENT} />
-
-          {app.decision && (
-            <AssistantPanel
-              key={app.status}
-              title="Остались вопросы по решению?"
-              subtitle="Ассистент объяснит условия и подскажет, что делать дальше"
-              placeholder="Например: почему одобрили меньшую сумму?"
-              suggestions={['Почему такое решение?', 'Как повысить шансы?']}
-              context={{ screen: 'status', application: app }}
-            />
-          )}
+          <Outcome app={app} product={product} onChange={change} onBack={onBack} onProducts={onProducts} consentText={consentText ?? DEFAULT_CONSENT} />
         </div>
       </div>
     </main>
+    </AssistantDock>
   );
 }
 
@@ -140,17 +163,35 @@ export default function ApplicationStatus({ application: initial, productName, c
 
 function Tracker({ app, polling }) {
   const items = trackerItems(app);
+  const pending = items.findIndex((item) => item.state !== 'done');
+  const current = pending === -1 ? items.length - 1 : pending;
+  const hint = trackerHint(app);
 
   return (
     <section className="rounded-3xl bg-surface p-6 lg:sticky lg:top-6">
-      <h2 className="text-lg font-bold">Ход заявки</h2>
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-lg font-bold">Ход заявки</h2>
+        <span className="text-sm text-alfa-gray-500">
+          Шаг {current + 1} из {items.length}
+        </span>
+      </div>
+      {hint && (
+        <p className={`fade-up mt-3 flex items-center gap-2 rounded-2xl px-4 py-3 text-sm font-medium ${hint.done ? 'bg-green-50 text-green-900 dark:bg-green-500/10 dark:text-green-200' : 'bg-alfa-gray-50'}`}>
+          <span aria-hidden="true">{hint.done ? '✓' : '◷'}</span>
+          {hint.text}
+        </p>
+      )}
       <ol className="mt-5">
         {items.map((item, i) => {
           const last = i === items.length - 1;
           return (
             <li key={item.title} className="relative flex gap-4 pb-6 last:pb-0">
               {!last && (
-                <span className={`absolute left-[11px] top-7 bottom-1 w-0.5 ${item.state === 'done' ? 'bg-alfa-red' : 'bg-alfa-gray-100'}`} />
+                // Пройденный отрезок заполняется сверху вниз, текущий «бежит», пока заявка в работе.
+                <span className="absolute left-[11px] top-7 bottom-1 w-0.5 overflow-hidden rounded-full bg-alfa-gray-100">
+                  {item.state === 'done' && <span className="track-fill absolute inset-0 bg-alfa-red" style={{ animationDelay: `${i * 150}ms` }} />}
+                  {item.state === 'active' && polling && <span className="track-flow absolute inset-0 opacity-60" />}
+                </span>
               )}
               <StepDot state={item.state} pulse={item.state === 'active' && polling} />
               <div className="min-w-0">
@@ -180,6 +221,32 @@ function Tracker({ app, polling }) {
       )}
     </section>
   );
+}
+
+// Подсказка над трекером: чего ждёт заявка. Сроков не обещаем: решение зависит от источников и от специалиста.
+function trackerHint(app) {
+  if (app.next_action === 'retry_check') return { text: 'Проверка остановилась, её можно повторить' };
+  switch (app.status) {
+    case 'submitted':
+    case 'checking':
+    case 'enrichment':
+    case 'scoring':
+    case 'scored':
+      return { text: 'Проверяем заявку, обычно это занимает меньше минуты' };
+    case 'manual_review':
+      return { text: 'Заявку смотрит специалист: решение появится здесь' };
+    case 'approved':
+    case 'counter_offer':
+      return { text: 'Банк ждёт вашего ответа по условиям' };
+    case 'info_requested':
+      return { text: 'Банк ждёт от вас данные' };
+    case 'signing':
+      return { text: 'Осталось подписать договор' };
+    case 'issued':
+      return { text: 'Деньги поступят на счёт в течение дня', done: true };
+    default:
+      return null;
+  }
 }
 
 // Строки трекера: этапы конвейера из журнала, затем проверка специалистом, подписание и выдача.
@@ -256,7 +323,7 @@ function StepDot({ state, pulse }) {
 
 // Что может сделать клиент, решает next_action с бэка: accept_or_decline, provide_info, sign,
 // wait_review, submit или none. Статус нужен только для текста и вида панели.
-function Outcome({ app, onChange, onBack, onProducts, consentText }) {
+function Outcome({ app, product, onChange, onBack, onProducts, consentText }) {
   const d = app.decision;
   if (app.next_action === 'retry_check') return <RetryCheck app={app} onChange={onChange} consentText={consentText} />;
   if (app.next_action === 'submit') return <DraftPanel app={app} onChange={onChange} consentText={consentText} />;
@@ -265,9 +332,9 @@ function Outcome({ app, onChange, onBack, onProducts, consentText }) {
   }
   if (app.next_action === 'accept_or_decline') {
     return app.status === 'counter_offer' ? (
-      <Offer app={app} onChange={onChange} title="Сравните условия" compare />
+      <Offer app={app} product={product} onChange={onChange} title="Сравните условия" compare />
     ) : (
-      <Offer app={app} onChange={onChange} title="Условия кредита" />
+      <Offer app={app} product={product} onChange={onChange} title="Условия кредита" />
     );
   }
   if (app.next_action === 'provide_info') return <InfoRequest app={app} onChange={onChange} consentText={consentText} />;
@@ -277,9 +344,7 @@ function Outcome({ app, onChange, onBack, onProducts, consentText }) {
     case 'rejected':
       return (
         <Panel>
-          <h2 className="text-xl font-bold">Почему отказ</h2>
-          <ByOfficer decision={d} />
-          <Reasons reasons={d?.reasons} />
+          <DecisionFactors app={app} product={product} title="Что повлияло на решение" />
           {d?.next_steps && <NextSteps text={d.next_steps} />}
           <button onClick={onProducts} className={secondaryButton + ' mt-6'}>
             Посмотреть другие продукты
@@ -318,14 +383,7 @@ function Outcome({ app, onChange, onBack, onProducts, consentText }) {
     case 'manual_review':
       return (
         <Panel>
-          <h2 className="text-lg font-bold">Почему нужна проверка</h2>
-          <Reasons reasons={d?.reasons} />
-          {app.scoring?.reasons?.length > 0 && (
-            <>
-              <h3 className="mt-5 font-semibold">Что учтёт специалист</h3>
-              <Reasons reasons={app.scoring.reasons} />
-            </>
-          )}
+          <DecisionFactors app={app} product={product} title="Что учтёт специалист" adviceTitle="Что можно сделать уже сейчас" />
           {d?.next_steps && <NextSteps text={d.next_steps} />}
         </Panel>
       );
@@ -370,7 +428,7 @@ function RetryCheck({ app, onChange, consentText }) {
   );
 }
 
-function Offer({ app, onChange, title, compare = false }) {
+function Offer({ app, product, onChange, title, compare = false }) {
   const d = app.decision;
   const [loading, setLoading] = useState(null);
   const [error, setError] = useState('');
@@ -411,9 +469,7 @@ function Offer({ app, onChange, title, compare = false }) {
         <Terms decision={d} />
       )}
 
-      <h3 className="mt-6 font-semibold">Почему такое решение</h3>
-      <ByOfficer decision={d} />
-      <Reasons reasons={d.reasons} />
+      <DecisionFactors app={app} product={product} />
       {d.next_steps && <NextSteps text={d.next_steps} />}
 
       {error && <ErrorBox>{error}</ErrorBox>}
@@ -749,30 +805,9 @@ function Big({ label, value }) {
   );
 }
 
-function Reasons({ reasons }) {
-  if (!reasons?.length) return null;
-  return (
-    <ul className="mt-3 space-y-2">
-      {reasons.map((r, i) => (
-        <li key={i} className="flex gap-3">
-          <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-alfa-red" />
-          {/* Причины решения приходят строками, причины скоринга объектами { text, detail } */}
-          <span>{typeof r === 'string' ? r : r.text}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 // Обязательные поля дозапроса: флаги документов должны быть отмечены, остальные заполнены.
 function requiredFilled(fields, values) {
   return fields.every((f) => !f.required || (f.type === 'boolean' ? values[f.key] === true : String(values[f.key] ?? '').trim() !== ''));
-}
-
-// Пометка, что решение принял человек, а не автоматические правила.
-function ByOfficer({ decision }) {
-  if (decision?.source !== 'bank') return null;
-  return <p className="mt-2 text-sm text-alfa-gray-500">Решение принял кредитный специалист банка</p>;
 }
 
 function NextSteps({ text }) {

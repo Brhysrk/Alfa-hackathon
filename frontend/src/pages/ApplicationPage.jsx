@@ -45,6 +45,7 @@ export default function ApplicationPage({ id, me }) {
     <ApplicationStatus
       application={state.app}
       productName={product?.name}
+      product={product}
       consentText={me?.consents?.bki_request?.text}
       onBack={() => navigate('/applications')}
       onProducts={() => navigate('/products')}

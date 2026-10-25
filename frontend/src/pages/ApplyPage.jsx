@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { getApplication, getProducts, sameProduct } from '../api/client';
+import { getApplication, getOffers, getProducts, sameProduct } from '../api/client';
 import { navigate } from '../router';
 import ApplicationForm from './ApplicationForm';
+
+// Предварительные лимиты нужны только калькулятору «А что если»: без них форма работает, поэтому ошибка не мешает.
+function offersFor() {
+  return getOffers().catch(() => []);
+}
 
 // Адрес /apply/:productId. Параметры в адресе:
 //   purpose              цель из каталога;
@@ -9,30 +14,30 @@ import ApplicationForm from './ApplicationForm';
 //   amount, term, purpose  перенос условий из прежней заявки («подать новую с теми же параметрами»).
 export default function ApplyPage({ productId, query, me }) {
   const draftId = query.get('draft');
-  const [state, setState] = useState({ product: null, draft: null, error: '' });
+  const [state, setState] = useState({ product: null, draft: null, offer: null, error: '' });
 
   const load = useCallback(() => {
-    setState({ product: null, draft: null, error: '' });
-    return Promise.all([getProducts(), draftId ? getApplication(draftId) : null])
-      .then(([list, draft]) => {
+    setState({ product: null, draft: null, offer: null, error: '' });
+    return Promise.all([getProducts(), draftId ? getApplication(draftId) : null, offersFor()])
+      .then(([list, draft, offers]) => {
         const product = list.find((p) => sameProduct(p.id, draft?.product_id ?? productId));
         if (!product) throw new Error('Такого продукта нет в каталоге');
         if (draft && draft.status !== 'draft') throw new Error('Эту заявку уже отправили: черновик больше нельзя менять');
-        setState({ product, draft, error: '' });
+        setState({ product, draft, offer: offers.find((o) => sameProduct(o.product_id, product.id)) ?? null, error: '' });
       })
-      .catch((e) => setState({ product: null, draft: null, error: e.message }));
+      .catch((e) => setState({ product: null, draft: null, offer: null, error: e.message }));
   }, [productId, draftId]);
 
   useEffect(() => {
     let alive = true;
-    Promise.all([getProducts(), draftId ? getApplication(draftId) : null])
-      .then(([list, draft]) => {
+    Promise.all([getProducts(), draftId ? getApplication(draftId) : null, offersFor()])
+      .then(([list, draft, offers]) => {
         const product = list.find((p) => sameProduct(p.id, draft?.product_id ?? productId));
         if (!product) throw new Error('Такого продукта нет в каталоге');
         if (draft && draft.status !== 'draft') throw new Error('Эту заявку уже отправили: черновик больше нельзя менять');
-        if (alive) setState({ product, draft, error: '' });
+        if (alive) setState({ product, draft, offer: offers.find((o) => sameProduct(o.product_id, product.id)) ?? null, error: '' });
       })
-      .catch((e) => alive && setState({ product: null, draft: null, error: e.message }));
+      .catch((e) => alive && setState({ product: null, draft: null, offer: null, error: e.message }));
     return () => {
       alive = false;
     };
@@ -61,6 +66,7 @@ export default function ApplyPage({ productId, query, me }) {
     <ApplicationForm
       product={state.product}
       draft={state.draft}
+      offer={state.offer}
       initial={carried}
       me={me}
       onBack={() => navigate(state.draft ? `/applications/${encodeURIComponent(state.draft.id)}` : '/products')}

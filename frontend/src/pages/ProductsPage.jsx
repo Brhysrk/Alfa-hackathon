@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getOffers, getProducts, sameProduct } from '../api/client';
+import AssistantDock from '../components/AssistantDock';
 import AssistantPanel from '../components/AssistantPanel';
 import { formatMonths, formatRub } from '../utils/format';
 
@@ -45,7 +46,25 @@ export default function ProductsPage({ company, lastRequest, onSelect }) {
   // Без выбранной цели рекомендуем продукт из типовой заявки компании.
   const recommendedId = goal?.productId ?? aiProductId ?? lastRequest?.product_id;
 
+  // Окно ассистента справа и кнопка в углу: подсказка по продукту не занимает место в списке карточек.
+  const assistant = (
+    <AssistantPanel
+      title="Не знаете, что выбрать?"
+      subtitle="Опишите задачу своими словами, и ассистент подскажет подходящий кредит"
+      placeholder="Например: нужно 2 млн на закупку товара к сезону"
+      suggestions={['Хочу купить оборудование', 'Нужны деньги срочно', 'Чем отличаются продукты?']}
+      context={{ screen: 'products', products }}
+      onAnswer={(answer) => {
+        if (answer.product_id) {
+          setAiProductId(answer.product_id);
+          setGoal(null);
+        }
+      }}
+    />
+  );
+
   return (
+    <AssistantDock panel={assistant}>
     <main className="mx-auto max-w-6xl px-4 py-10">
       <h1 className="text-3xl font-bold">Выберите кредит</h1>
       <p className="mt-2 text-alfa-gray-500 text-lg">
@@ -81,22 +100,6 @@ export default function ProductsPage({ company, lastRequest, onSelect }) {
         </div>
       </section>
 
-      <div className="mt-6">
-        <AssistantPanel
-          title="Не знаете, что выбрать? Спросите ассистента"
-          subtitle="Опишите задачу своими словами, и ассистент подскажет подходящий кредит"
-          placeholder="Например: нужно 2 млн на закупку товара к сезону"
-          suggestions={['Хочу купить оборудование', 'Нужны деньги срочно', 'Чем отличаются продукты?']}
-          context={{ screen: 'products', products }}
-          onAnswer={(answer) => {
-            if (answer.product_id) {
-              setAiProductId(answer.product_id);
-              setGoal(null);
-            }
-          }}
-        />
-      </div>
-
       {error && (
         <div role="alert" className="mt-8 rounded-2xl bg-surface p-6 flex flex-wrap items-center justify-between gap-4">
           <p className="text-alfa-red-dark">{error}</p>
@@ -126,6 +129,7 @@ export default function ProductsPage({ company, lastRequest, onSelect }) {
         <p className="mt-8 text-alfa-gray-500">Сейчас нет доступных продуктов. Загляните позже.</p>
       )}
     </main>
+    </AssistantDock>
   );
 }
 

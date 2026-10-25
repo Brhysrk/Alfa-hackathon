@@ -32,3 +32,56 @@
 body {
   @apply font-sans antialiased bg-alfa-gray-50 text-ink;
 }
+
+
+/* Появление карточек и чипов снизу вверх. */
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.fade-up {
+  animation: fade-up 0.35s ease-out both;
+}
+
+/* Линия трекера: пройденный отрезок заполняется сверху вниз. */
+@keyframes grow-y {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+.track-fill {
+  transform-origin: top;
+  animation: grow-y 0.5s ease-out both;
+}
+
+/* Текущий отрезок трекера: бегущие штрихи, как у отслеживания доставки. */
+@keyframes track-flow {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 0 16px;
+  }
+}
+.track-flow {
+  background-image: linear-gradient(to bottom, var(--color-alfa-red) 50%, transparent 50%);
+  background-size: 100% 16px;
+  animation: track-flow 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fade-up,
+  .track-fill,
+  .track-flow {
+    animation: none;
+  }
+}

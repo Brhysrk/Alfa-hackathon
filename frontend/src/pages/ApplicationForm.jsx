@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import WhatIfCalculator from '../components/WhatIfCalculator';
 import { createApplication, listApplications, submitApplication, updateApplication, fieldErrors, sameProduct } from '../api/client';
 
 // Если в каталоге нет лимитов продукта, берём общие.
@@ -11,7 +12,7 @@ const PURPOSE_MAX = 500;
 // Компания клиента и текст согласия приходят в me (GET /me): ИНН вводить не нужно.
 // draft: уже созданный черновик (продолжение с экрана заявки): условия берутся из него, при отправке правятся PATCH.
 // initial: { amount, term, purpose } из адреса, например перенос условий прежней заявки.
-export default function ApplicationForm({ product, draft: existing = null, initial = {}, me, onBack, onSubmitted }) {
+export default function ApplicationForm({ product, draft: existing = null, initial = {}, offer = null, me, onBack, onSubmitted }) {
   const limits = {
     minAmount: Number(product.min_amount ?? DEFAULT_LIMITS.minAmount),
     maxAmount: Number(product.max_amount ?? DEFAULT_LIMITS.maxAmount),
@@ -184,6 +185,8 @@ export default function ApplicationForm({ product, draft: existing = null, initi
               </p>
             </div>
           )}
+
+          <WhatIfCalculator amount={amount} term={term} rate={rate} product={product} offer={offer} onAmount={change(setAmount, 'amount')} />
 
           <label className="mt-5 flex gap-3 items-start cursor-pointer">
             <input
