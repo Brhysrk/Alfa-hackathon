@@ -6,7 +6,8 @@
 | Вариант | Цена | Ссылка живёт | Компьютер включён | Когда выбирать |
 |---|---|---|---|---|
 | **A. Hugging Face Space** | бесплатно, если аккаунт позволяет Docker Space | постоянная, `https://<логин>-<имя>.hf.space` | не нужен | основной |
-| **B. Свой компьютер + Cloudflare quick tunnel** | бесплатно | пока работает процесс, адрес не меняется | нужен всю неделю | запасной, или показ прямо сейчас |
+| **B. Свой компьютер + Tuna** | бесплатно | постоянная, `https://<поддомен>.a.tuna.free` | нужен всю неделю | основной из России |
+| Свой компьютер + Cloudflare quick tunnel | бесплатно | пока работает процесс | нужен | соединение из России обрывается |
 | C. VPS с `docker compose` (Hetzner, Timeweb и т. п.) | от ~300 ₽/мес | постоянная | не нужен | если нужен PostgreSQL и сохранение заявок |
 | Pinggy (`tools/start-tunnel.cmd`) | бесплатно | адрес меняется каждый час | нужен | только для короткого показа |
 
@@ -76,10 +77,29 @@ python scripts/smoke.py                                         # Smoke passed .
 
 Обновление: `python scripts/build_space.py` и снова `hf upload`; Space пересоберётся сам.
 
-## B. Компьютер + Cloudflare quick tunnel
+## B. Компьютер + Tuna
 
-Адрес `https://<случайное>.trycloudflare.com` не имеет срока и не меняется, пока работает `cloudflared`; аккаунт не нужен.
-Компьютер должен быть включён и онлайн всю неделю.
+[Tuna](https://tuna.am/docs/tunnels/http/) - российский сервис туннелей. На бесплатном тарифе у аккаунта один постоянный
+поддомен, время работы не ограничено; при первом заходе браузер один раз показывает предупреждение «сайт открыт через tuna».
+
+1. Скачать `tuna.exe` (https://releases.tuna.am/tuna/latest/tuna_windows_amd64.zip) и войти: `tuna login`.
+2. Узнать свой поддомен: `tuna http 5173` пишет строку `Your permanent free domain: <поддомен>.a.tuna.free`.
+3. Запустить туннель контейнером рядом со стендом, чтобы он поднимался сам после перезагрузки (токен из `tuna login`
+   положить в файл `tuna.env` вне репозитория: `TUNA_TOKEN=...` и `TUNA_SUBDOMAIN=<поддомен>`):
+   ```powershell
+   docker compose up --build -d --wait
+   docker run -d --name alfa-tuna --restart unless-stopped --network <проект>_default --env-file tuna.env `
+     yuccastream/tuna:latest http frontend:80 --inspect=false
+   ```
+   Контейнерам стенда тоже нужен автоперезапуск: `docker update --restart unless-stopped <имена>`. В Docker Desktop
+   включите «Start Docker Desktop when you sign in», сон отключите: `powercfg /change standby-timeout-ac 0`.
+4. Проверка: `curl https://<поддомен>.a.tuna.free/api/health`, затем `scripts/smoke.py` с этим `API_URL` и сброс базы
+   (`docker compose down -v`, перед этим `docker network disconnect <проект>_default alfa-tuna`), чтобы жюри начинало с чистого листа.
+
+## Cloudflare quick tunnel
+
+Адрес `https://<случайное>.trycloudflare.com` живёт, пока работает `cloudflared`; аккаунт не нужен. Из России соединение
+с Cloudflare регулярно обрывается (ошибка 1033), поэтому этот вариант запасной.
 
 ```powershell
 python scripts/init_env.py                # только если нет .env; пароль появится в DEMO_PASSWORD

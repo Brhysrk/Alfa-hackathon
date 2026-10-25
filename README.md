@@ -86,7 +86,7 @@ CI запускает те же проверки. Результаты прог�
 | [api-contract](docs/api-contract.md), [bank-api](docs/bank-api.md) | API клиента и сотрудника; [OpenAPI](docs/openapi.json), [Postman](docs/alfa-credit-cabinet.postman_collection.json) |
 | [frontend](docs/frontend.md) | Экраны, режимы запуска, оформление |
 | [model-limitations](docs/model-limitations.md) | Ограничения модели и синтетических данных |
-| [deploy](docs/deploy.md) | Выкладка: Hugging Face, туннель, VPS |
+| [deploy](docs/deploy.md) | Выкладка: Hugging Face, туннель Tuna, VPS |
 | [ml/scoring](ml/scoring/README.md), [ml/reports](ml/reports) | Скоркарта, отчёты по качеству модели |
 | [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md) | Зависимости и имитируемые интеграции |
 | [docs/submission](docs/submission/README.md) | Материалы сдачи |
