@@ -75,9 +75,9 @@ function Box({ children }) {
 }
 
 const LEVELS = {
-  low: { label: 'Шанс ниже', color: 'bg-alfa-red', text: 'text-alfa-red-dark', filled: 1 },
-  medium: { label: 'Шанс средний', color: 'bg-amber-500', text: 'text-amber-700 dark:text-amber-300', filled: 2 },
-  high: { label: 'Шанс выше', color: 'bg-green-600', text: 'text-green-700 dark:text-green-300', filled: 3 },
+  low: { label: 'Выше лимита', color: 'bg-alfa-red', text: 'text-alfa-red-dark', filled: 1 },
+  medium: { label: 'Близко к лимиту', color: 'bg-amber-500', text: 'text-amber-700 dark:text-amber-300', filled: 2 },
+  high: { label: 'С запасом', color: 'bg-green-600', text: 'text-green-700 dark:text-green-300', filled: 3 },
 };
 
 function ChanceMeter({ level }) {
