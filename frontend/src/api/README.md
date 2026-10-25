@@ -70,8 +70,6 @@ const application = await submitApplication(draft.id, { consent: true });
 
 После `submit` экран опрашивает заявку, пока `shouldPoll(app)` истинен. Остановка проверки (`next_action: retry_check`) прекращает опрос; `retryApplication(id)` запускает повтор. Дозапрос отправляется через `sendInfo(id, answers)`, где `answers` содержит ровно запрошенные ключи. Код подписания берётся из `signing_code`, в демо это `1234`.
 
-Заявку без согласия продолжают через `continueApplication(id, { consent: true })`. Для дозапроса или повтора старой заявки согласие можно передать третьим параметром `sendInfo` или вторым параметром `retryApplication`. Если согласие уже сохранено, а нужны только новые условия, достаточно `continueApplication(id)`.
-
 ## Кабинет сотрудника
 
 `App.jsx` выбирает кабинет по роли из `getMe()`. Функции сотрудника - `bankListApplications`, `bankGetApplication`, `bankDecide`, `bankRefreshData`.

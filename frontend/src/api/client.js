@@ -49,22 +49,8 @@ try {
 
 // --- Продукты ---
 
-// Старые id продуктов бэк принимает как алиасы, но хранит канонические OBOR, INV, OVD, EXP.
-const PRODUCT_CANON = {
-  'p-working-capital': 'OBOR',
-  working_capital: 'OBOR',
-  'p-investment': 'INV',
-  investment: 'INV',
-  'p-overdraft': 'OVD',
-  overdraft: 'OVD',
-  'p-express': 'EXP',
-  express: 'EXP',
-};
-export function canonicalProductId(id) {
-  return PRODUCT_CANON[id] || id;
-}
 export function sameProduct(a, b) {
-  return a != null && b != null && canonicalProductId(a) === canonicalProductId(b);
+  return a != null && b != null && a === b;
 }
 
 // Каталог на бэке содержит лимиты и ставки, но не описания и типовые цели. Их держим здесь.
@@ -93,7 +79,7 @@ const PRODUCT_ORDER = ['OBOR', 'INV', 'EXP', 'OVD'];
 
 // collateral приходит текстом: «нет» или «по решению».
 function normalizeProduct(product) {
-  const info = PRODUCT_INFO[canonicalProductId(product.id)] || {};
+  const info = PRODUCT_INFO[product.id] || {};
   return {
     ...product,
     ...info,
@@ -201,7 +187,7 @@ export async function getProducts() {
   const list = USE_MOCKS ? await call('getProducts') : await request('GET', '/products');
   return list
     .map(normalizeProduct)
-    .sort((a, b) => PRODUCT_ORDER.indexOf(canonicalProductId(a.id)) - PRODUCT_ORDER.indexOf(canonicalProductId(b.id)));
+    .sort((a, b) => PRODUCT_ORDER.indexOf(a.id) - PRODUCT_ORDER.indexOf(b.id));
 }
 
 // Кто вошёл и от какой компании работает. Компания определяется входом, ИНН клиент не вводит:
@@ -250,24 +236,13 @@ export function submitApplication(id, { consent = false } = {}) {
 }
 
 // Повтор проверки после сбоя источника данных (next_action === 'retry_check'). Уже полученные данные не запрашиваются.
-// consent: нужен только заявке без сохранённого согласия (app.consent_required), например созданной до версии 0.5.
-export function retryApplication(id, { consent = false } = {}) {
-  const body = consent ? { consent_bki: true } : undefined;
-  return USE_MOCKS ? call('retryApplication', id, body) : request('POST', `/applications/${enc(id)}/retry`, body);
+export function retryApplication(id) {
+  return USE_MOCKS ? call('retryApplication', id) : request('POST', `/applications/${enc(id)}/retry`);
 }
 
 // answers: ровно ключи из info_request.fields, например { has_bank_statement: true } или { declared_revenue: "3000000" }.
-// consent: как у retryApplication, добавляется к ответу отдельным полем consent_bki.
-export function sendInfo(id, answers, { consent = false } = {}) {
-  const body = consent ? { ...answers, consent_bki: true } : answers;
-  return USE_MOCKS ? call('sendInfo', id, body) : request('POST', `/applications/${enc(id)}/info`, body);
-}
-
-// Продолжение заявки, созданной до версии 0.5 (app.consent_required в статусах manual_review, approved, counter_offer):
-// клиент даёт согласие, банк собирает данные заново и пересчитывает условия. Согласие задним числом не создаётся.
-export function continueApplication(id, { consent = false } = {}) {
-  const body = { consent_bki: consent };
-  return USE_MOCKS ? call('continueApplication', id, body) : request('POST', `/applications/${enc(id)}/continue`, body);
+export function sendInfo(id, answers) {
+  return USE_MOCKS ? call('sendInfo', id, answers) : request('POST', `/applications/${enc(id)}/info`, answers);
 }
 
 export function acceptOffer(id) {

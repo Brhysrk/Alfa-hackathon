@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.main import create_app
 from app.catalog import Catalog, annuity
-from app.models import Evaluation, Application, Event, ScoringResult, ApplicationInfo, SourceResponse, Base
+from app.models import Evaluation, ApplicationInfo, SourceResponse
 from app.scoring import ScorecardAdapter, ScoringUnavailable, FEATURES, load_module
 from golden_flow import PERSONAS, evaluations, info_answer
 from helpers import PASSWORD, PAYLOAD, CONSENT, auth, create, submit, payload, as_persona, snapshot_for
@@ -154,10 +154,11 @@ def test_company_comes_from_login_not_from_the_form(settings):
             assert crm[0].response['company']['inn'] == PAYLOAD['inn']
 
 
-def test_patch_combined_terms_and_alias(settings):
+def test_patch_combined_terms_and_unknown_product(settings):
     with TestClient(create_app(settings)) as c:
-        h=auth(c);url=create(c,h,{**PAYLOAD,'product_id':'working_capital'})
+        h=auth(c);url=create(c,h,PAYLOAD)
         assert c.get(url,headers=h).json()['product_id']=='OBOR'
+        assert c.post('/applications',headers=h,json={**PAYLOAD,'product_id':'working_capital'}).status_code==422  # старые алиасы не принимаются
         assert c.patch(url,headers=h,json={'amount':None}).status_code==422
         assert c.patch(url,headers=h,json={'product_id':'EXP'}).status_code==422
         assert c.patch(url,headers=h,json={'product_id':'EXP','amount':'1000000'}).status_code==200
@@ -233,25 +234,6 @@ def test_wrong_password_openapi_health_and_cors(settings):
         assert '/demo/clients' not in schema['paths'] and '/companies/{inn}' not in schema['paths']
         assert c.get('/docs').status_code==200
         assert c.options('/applications',headers={'Origin':settings.cors_origin,'Access-Control-Request-Method':'POST'}).headers['access-control-allow-origin']==settings.cors_origin
-
-
-def test_upgrade_existing_scored_database(settings):
-    from sqlalchemy import create_engine
-    engine=create_engine(settings.database_url)
-    Base.metadata.create_all(engine,tables=[Application.__table__,Event.__table__,ScoringResult.__table__])
-    with Session(engine) as s:
-        item=Application(owner_id='demo01@alfa-demo.test',status='scored',**{**PAYLOAD,'amount':Decimal(PAYLOAD['amount'])})
-        item.events=[Event(status='draft'),Event(status='scored')]
-        s.add(item);s.commit();application_id=item.id
-    engine.dispose()
-    with TestClient(create_app(settings)) as c:
-        h = auth(c)
-        assert c.post(f'/applications/{application_id}/submit',headers=h).status_code==422  # нужно согласие
-        r=c.post(f'/applications/{application_id}/submit',headers=h,json=CONSENT)
-        assert r.status_code==200 and r.json()['status']=='approved'
-        assert r.json()['decision'] is not None
-        with Session(c.app.state.engine) as session:  # досье клиента для старой заявки запрошено конвейером
-            assert 'crm' in {x.source for x in session.scalars(select(SourceResponse)).all()}
 
 
 def test_changed_requests_persist_current_features(settings):

@@ -1,7 +1,8 @@
-FROM python:3.12-slim
+FROM python:3.12.15-slim
 WORKDIR /app
-COPY backend/requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# requirements.txt задаёт прямые зависимости, requirements-tested.txt фиксирует версии всех пакетов, с которыми прошли тесты
+COPY backend/requirements.txt backend/requirements-tested.txt ./
+RUN pip install --no-cache-dir -r requirements.txt -c requirements-tested.txt
 COPY backend/app ./app
 RUN useradd --uid 10001 --create-home backend
 USER backend

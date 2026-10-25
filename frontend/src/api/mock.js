@@ -29,16 +29,6 @@ const POLICY = { policy_version: 'demo-0.5.0', policy_status: 'demo_draft' };
 const MANUAL_POLICY = 'manual-0.5.0';
 const INFO_KEYS = { has_bank_statement: 'boolean', has_financial_statements: 'boolean', declared_revenue: 'number' };
 const STATUS_LIST = ['draft', 'submitted', 'checking', 'enrichment', 'scoring', 'scored', 'manual_review', 'approved', 'counter_offer', 'info_requested', 'rejected', 'signing', 'issued', 'cancelled'];
-const ALIASES = {
-  working_capital: 'OBOR',
-  'p-working-capital': 'OBOR',
-  investment: 'INV',
-  'p-investment': 'INV',
-  overdraft: 'OVD',
-  'p-overdraft': 'OVD',
-  express: 'EXP',
-  'p-express': 'EXP',
-};
 const STORAGE_KEY = 'mock-api-v05';
 const CONSENT = {
   version: 'bki-2026-10',
@@ -118,7 +108,7 @@ function personaByLogin(login) {
 }
 
 function product(id) {
-  return PRODUCTS.find((p) => p.id === (ALIASES[id] || id));
+  return PRODUCTS.find((p) => p.id === id);
 }
 
 function midRate(prod) {
@@ -334,7 +324,6 @@ export async function createApplication(data) {
     events: [{ status: 'draft', created_at: now() }],
     info_request: null,
     signing_code: null,
-    consent_required: false,
     steps: [],
     _reviews: [],
   };
@@ -448,7 +437,6 @@ export async function sendInfo(id, answers) {
   if (app.status !== 'info_requested') fail(409);
   const fields = app.info_request?.fields ?? [];
   answers = { ...answers };
-  delete answers.consent_bki; // согласие в моке есть у каждой заявки
   const keys = Object.keys(answers);
   for (const key of keys) {
     if (!fields.some((f) => f.key === key)) fail(422, `Поле ${key} не запрашивалось`);
@@ -484,15 +472,6 @@ export async function sendInfo(id, answers) {
   recordRun(app, { reused: true });
   save();
   return clientView(app);
-}
-
-// В моке у всех заявок согласие уже есть, продолжать нечего: так отвечает и backend для заявки с согласием.
-export async function continueApplication(id) {
-  await delay();
-  sync();
-  requireClient();
-  getOwn(id);
-  fail(409, 'Продолжение не требуется: у заявки уже есть согласие или она в другом статусе');
 }
 
 export async function acceptOffer(id) {

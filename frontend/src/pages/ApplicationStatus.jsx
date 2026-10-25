@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   getApplication,
-  submitApplication,
-  continueApplication,
   retryApplication,
   sendInfo,
   acceptOffer,
@@ -27,9 +25,6 @@ const PIPELINE = [
   { key: 'decision', title: 'Решение' },
 ];
 const PROCESSING = ['submitted', 'checking', 'enrichment', 'scoring'];
-// Статусы, в которых заявка прошлой версии (без согласия на запрос в БКИ) продолжается только после согласия клиента.
-const CONTINUABLE = ['manual_review', 'approved', 'counter_offer'];
-const DEFAULT_CONSENT = 'Я разрешаю банку запросить мою кредитную историю в бюро кредитных историй для рассмотрения этой кредитной заявки.';
 
 // Что сейчас происходит, человеческим языком.
 const STATUS_HINTS = {
@@ -38,7 +33,6 @@ const STATUS_HINTS = {
   checking: 'Проверяем, что условия заявки соответствуют продукту.',
   enrichment: 'Запрашиваем данные о компании: реестры, налоговую, суды и кредитную историю.',
   scoring: 'Оцениваем риск и готовим решение.',
-  scored: 'Оценка риска готова, готовим решение.',
   manual_review: 'Заявку смотрит кредитный специалист. Решение появится здесь, страницу можно не обновлять.',
   approved: 'Банк одобрил кредит. Проверьте условия и примите предложение.',
   counter_offer: 'Банк может выдать кредит на других условиях. Сравните их с вашей заявкой.',
@@ -51,7 +45,7 @@ const STATUS_HINTS = {
 
 // Экран статуса заявки. Опрашивает сервер, пока заявка в обработке,
 // и показывает решение и следующее действие клиента.
-export default function ApplicationStatus({ application: initial, productName, product, consentText, onBack, onProducts }) {
+export default function ApplicationStatus({ application: initial, productName, product, onBack, onProducts }) {
   const [app, setApp] = useState(initial);
   const [pollError, setPollError] = useState('');
   // Номер версии состояния: ответ опроса применяется, только если за время запроса состояние не менялось
@@ -151,7 +145,7 @@ export default function ApplicationStatus({ application: initial, productName, p
             )}
           </section>
 
-          <Outcome app={app} product={product} onChange={change} onBack={onBack} onProducts={onProducts} consentText={consentText ?? DEFAULT_CONSENT} />
+          <Outcome app={app} product={product} onChange={change} onBack={onBack} onProducts={onProducts} />
         </div>
       </div>
     </main>
@@ -231,7 +225,6 @@ function trackerHint(app) {
     case 'checking':
     case 'enrichment':
     case 'scoring':
-    case 'scored':
       return { text: 'Проверяем заявку, обычно это занимает меньше минуты' };
     case 'manual_review':
       return { text: 'Заявку смотрит специалист: решение появится здесь' };
@@ -323,13 +316,10 @@ function StepDot({ state, pulse }) {
 
 // Что может сделать клиент, решает next_action с бэка: accept_or_decline, provide_info, sign,
 // wait_review, submit или none. Статус нужен только для текста и вида панели.
-function Outcome({ app, product, onChange, onBack, onProducts, consentText }) {
+function Outcome({ app, product, onChange, onBack, onProducts }) {
   const d = app.decision;
-  if (app.next_action === 'retry_check') return <RetryCheck app={app} onChange={onChange} consentText={consentText} />;
-  if (app.next_action === 'submit') return <DraftPanel app={app} onChange={onChange} consentText={consentText} />;
-  if ((app.consent_required || app.recalculation_required) && CONTINUABLE.includes(app.status)) {
-    return <ContinuePanel app={app} onChange={onChange} consentText={consentText} />;
-  }
+  if (app.next_action === 'retry_check') return <RetryCheck app={app} onChange={onChange} />;
+  if (app.next_action === 'submit') return <DraftPanel app={app} />;
   if (app.next_action === 'accept_or_decline') {
     return app.status === 'counter_offer' ? (
       <Offer app={app} product={product} onChange={onChange} title="Сравните условия" compare />
@@ -337,7 +327,7 @@ function Outcome({ app, product, onChange, onBack, onProducts, consentText }) {
       <Offer app={app} product={product} onChange={onChange} title="Условия кредита" />
     );
   }
-  if (app.next_action === 'provide_info') return <InfoRequest app={app} onChange={onChange} consentText={consentText} />;
+  if (app.next_action === 'provide_info') return <InfoRequest app={app} onChange={onChange} />;
   if (app.next_action === 'sign') return <Signing app={app} onChange={onChange} />;
 
   switch (app.status) {
@@ -393,18 +383,16 @@ function Outcome({ app, product, onChange, onBack, onProducts, consentText }) {
 }
 
 // Сбой источника данных или модели: введённое сохранено, повтор запрашивает только недостающее.
-function RetryCheck({ app, onChange, consentText }) {
+function RetryCheck({ app, onChange }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [agree, setAgree] = useState(false);
   const failed = [...(app.steps ?? [])].reverse().find((s) => s.status === 'failed');
-  const needsConsent = app.consent_required;
 
   async function retry() {
     setError('');
     setLoading(true);
     try {
-      onChange(await retryApplication(app.id, { consent: needsConsent && agree }));
+      onChange(await retryApplication(app.id));
     } catch (e) {
       setError(e.message);
     } finally {
@@ -419,9 +407,8 @@ function RetryCheck({ app, onChange, consentText }) {
       <p className="mt-2 text-alfa-gray-500">
         Заявка и введённые данные сохранены. Данные, которые уже получены, повторно не запрашиваются.
       </p>
-      {needsConsent && <ConsentCheckbox text={consentText} checked={agree} onChange={setAgree} />}
       {error && <ErrorBox>{error}</ErrorBox>}
-      <button onClick={retry} disabled={loading || (needsConsent && !agree)} className={primaryButton + ' mt-6'}>
+      <button onClick={retry} disabled={loading} className={primaryButton + ' mt-6'}>
         {loading ? 'Повторяем…' : 'Повторить проверку'}
       </button>
     </Panel>
@@ -490,11 +477,9 @@ function Offer({ app, product, onChange, title, compare = false }) {
   );
 }
 
-function InfoRequest({ app, onChange, consentText }) {
+function InfoRequest({ app, onChange }) {
   const request = app.info_request;
   const [values, setValues] = useState({});
-  const [agree, setAgree] = useState(false);
-  const needsConsent = app.consent_required;
   const [errors, setErrors] = useState({});
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -505,7 +490,7 @@ function InfoRequest({ app, onChange, consentText }) {
     setErrors({});
     setLoading(true);
     try {
-      onChange(await sendInfo(app.id, values, { consent: needsConsent && agree }));
+      onChange(await sendInfo(app.id, values));
     } catch (e) {
       if (e.status === 422) setErrors(fieldErrors(e));
       setError(e.message);
@@ -562,11 +547,10 @@ function InfoRequest({ app, onChange, consentText }) {
             {errors[f.key] && <p className="mt-1 text-sm text-alfa-red-dark">{errors[f.key]}</p>}
           </label>
         ))}
-        {needsConsent && <ConsentCheckbox text={consentText} checked={agree} onChange={setAgree} />}
         {error && <ErrorBox>{error}</ErrorBox>}
         <button
           type="submit"
-          disabled={loading || !requiredFilled(request.fields, values) || (needsConsent && !agree)}
+          disabled={loading || !requiredFilled(request.fields, values)}
           className={primaryButton}
         >
           {loading ? 'Отправляем…' : 'Отправить данные'}
@@ -577,45 +561,7 @@ function InfoRequest({ app, onChange, consentText }) {
 }
 
 // Черновик: заявка создана, но не отправлена. Править и отправлять её удобнее в форме, она открывается с условиями черновика.
-function DraftPanel({ app, onChange, consentText }) {
-  const [agree, setAgree] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-
-  // Заявка прошлой версии (`scored`): оценка рассчитана, но решения нет. Править её нельзя (PATCH только у черновика),
-  // отправить на пересчёт с согласием можно: сервер это разрешает.
-  if (app.status === 'scored') {
-    async function resubmit() {
-      setError('');
-      setLoading(true);
-      try {
-        onChange(await submitApplication(app.id, { consent: agree }));
-      } catch (e) {
-        setError(e.message);
-      } finally {
-        setLoading(false);
-      }
-    }
-    return (
-      <Panel>
-        <h2 className="text-xl font-bold">Заявку нужно отправить заново</h2>
-        <p className="mt-2">
-          Заявка создана в прошлой версии кабинета: оценка есть, а решения и согласия на запрос кредитной истории нет. Условия изменить
-          нельзя, но можно отправить заявку на пересчёт или подать новую с теми же параметрами.
-        </p>
-        <ConsentCheckbox text={consentText} checked={agree} onChange={setAgree} />
-        {error && <ErrorBox>{error}</ErrorBox>}
-        <div className="mt-6 flex flex-wrap gap-3">
-          <button onClick={resubmit} disabled={loading || !agree} className={primaryButton}>
-            {loading ? 'Отправляем…' : 'Отправить на пересчёт'}
-          </button>
-          <button onClick={() => navigate(newApplicationPath(app))} className={secondaryButton}>
-            Подать новую заявку с теми же параметрами
-          </button>
-        </div>
-      </Panel>
-    );
-  }
+function DraftPanel({ app }) {
   return (
     <Panel>
       <h2 className="text-xl font-bold">Заявка ещё не отправлена</h2>
@@ -627,58 +573,6 @@ function DraftPanel({ app, onChange, consentText }) {
         Продолжить оформление
       </button>
     </Panel>
-  );
-}
-
-// Заявка прошлой версии: условия выданы без согласия на запрос в БКИ и без снимка данных. Согласие задним числом
-// не создаётся, поэтому клиент даёт его сейчас, банк собирает данные заново и пересчитывает условия.
-function ContinuePanel({ app, onChange, consentText }) {
-  const needsConsent = app.consent_required;
-  const [agree, setAgree] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-
-  async function proceed() {
-    setError('');
-    setLoading(true);
-    try {
-      onChange(await continueApplication(app.id, { consent: needsConsent && agree }));
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  return (
-    <Panel>
-      <h2 className="text-xl font-bold">Заявку нужно обновить</h2>
-      <p className="mt-2">
-        {needsConsent
-          ? 'Заявка создана в прошлой версии кабинета: на неё не давалось согласие на запрос кредитной истории, а условия рассчитаны по прежним правилам. Чтобы продолжить, подтвердите согласие: банк заново соберёт данные и пересчитает условия.'
-          : 'Условия по заявке рассчитаны по прежним правилам банка. Согласие на запрос кредитной истории у вас уже есть: банк пересчитает условия на сохранённых данных, новое согласие не нужно.'}{' '}
-        Выданные ранее условия до этого принять нельзя.
-      </p>
-      {needsConsent && <ConsentCheckbox text={consentText} checked={agree} onChange={setAgree} />}
-      {error && <ErrorBox>{error}</ErrorBox>}
-      <div className="mt-6 flex flex-wrap gap-3">
-        <button onClick={proceed} disabled={loading || (needsConsent && !agree)} className={primaryButton}>
-          {loading ? 'Обновляем…' : needsConsent ? 'Дать согласие и обновить условия' : 'Пересчитать условия'}
-        </button>
-        <button onClick={() => navigate(newApplicationPath(app))} className={secondaryButton}>
-          Подать новую заявку с теми же параметрами
-        </button>
-      </div>
-    </Panel>
-  );
-}
-
-function ConsentCheckbox({ text, checked, onChange }) {
-  return (
-    <label className="mt-5 flex gap-3 items-start cursor-pointer rounded-2xl bg-alfa-gray-50 p-4">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-1 h-5 w-5 accent-alfa-red" />
-      <span className="text-sm">{text}</span>
-    </label>
   );
 }
 

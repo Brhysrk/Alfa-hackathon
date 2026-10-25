@@ -19,17 +19,11 @@ def capacity(policy, features):
     """Доступный платёж и какое ограничение сработало. Все суммы Decimal."""
     obligations = Decimal(str(features["bki_monthly_payment"]))
     pti = Decimal(str(policy["pti_cap"])) * Decimal(str(features["monthly_revenue"])) - obligations
-    flow = features.get("net_monthly_cashflow")
-    result = {"pti_available": pti, "cashflow_available": None, "obligations": obligations,
-              "cover_min": policy["cashflow_cover_min"], "binding": "pti"}
-    if flow is None:  # оценка прежней версии без данных о потоке
-        result["available"] = pti
-        return result
-    cashflow = Decimal(str(flow)) / Decimal(str(policy["cashflow_cover_min"])) - obligations
-    result["cashflow_available"] = cashflow
-    result["available"] = min(pti, cashflow)
-    result["binding"] = "cashflow" if cashflow < pti else "pti"
-    return result
+    flow = Decimal(str(features["net_monthly_cashflow"]))
+    cashflow = flow / Decimal(str(policy["cashflow_cover_min"])) - obligations
+    return {"pti_available": pti, "cashflow_available": cashflow, "obligations": obligations,
+            "cover_min": policy["cashflow_cover_min"], "available": min(pti, cashflow),
+            "binding": "cashflow" if cashflow < pti else "pti"}
 
 
 def coverage(features, payment):

@@ -19,7 +19,6 @@ const BANK_LABELS = {
   checking: 'Проверка',
   enrichment: 'Сбор данных',
   scoring: 'Скоринг',
-  scored: 'Скоринг готов',
   manual_review: 'Ручной разбор',
   approved: 'Одобрено',
   counter_offer: 'Встречное',

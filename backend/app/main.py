@@ -13,7 +13,7 @@ from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import sessionmaker, Session
 from . import migrations
 from .config import Settings
-from .models import Base, Application, Event, ApplicationInfo, Consent, Evaluation, SourceResponse, now
+from .models import Application, Event, ApplicationInfo, Consent, Evaluation, SourceResponse, now
 from .schemas import (ApplicationCreate, ApplicationPatch, Login, LoginOut, ApplicationOut, AdditionalInfo, Sign, SubmitIn,
                       MeOut, OfferOut, AssistantRequest, AssistantOut)
 from .auth import USERS, issue_token, verify_token, role_for
@@ -30,7 +30,7 @@ from .portfolio import internal_monthly_payment, lock_borrower, lock_sqlite_writ
 from .capacity import capacity
 from .pipeline.runner import Pipeline
 from .pipeline.snapshot import load_snapshot
-from .statuses import CONSENT_MAY_BE_MISSING, CONTINUABLE, NEXT_ACTION as NEXT, PROCESSING
+from .statuses import NEXT_ACTION as NEXT, PROCESSING
 
 # Поля решения, которые видит только банк: клиентский ответ их не содержит.
 INTERNAL_DECISION_FIELDS = ("applicability", "audit")
@@ -118,13 +118,6 @@ def create_app(settings=None, scorer=None, llm=None, integrations=None):
             return decision
         return {key: value for key, value in decision.items() if key not in INTERNAL_DECISION_FIELDS}
 
-    def needs_recalculation(session, item):
-        """Предложение выдано по правилам прежней версии (в признаках нет денежного потока): его нужно пересчитать."""
-        if item.status not in ("approved", "counter_offer"):
-            return False
-        evaluation = latest(session, item)
-        return evaluation is not None and "net_monthly_cashflow" not in evaluation.features
-
     def view(session, item, internal=False):
         evaluation = latest(session, item)
         decision = evaluation.decision if evaluation else None
@@ -134,7 +127,6 @@ def create_app(settings=None, scorer=None, llm=None, integrations=None):
         steps = [{"step": s.step, "status": s.status, "text": s.summary["text"],
                   "started_at": utc(s.started_at), "finished_at": utc(s.finished_at)}
                  for s in pipeline.last_run(session, item.id)]
-        consent_required = item.status in CONSENT_MAY_BE_MISSING and not has_consent(session, item.id)
         return {"id": item.id, "owner_id": item.owner_id, "inn": item.inn,
                 "product_id": catalog.get(item.product_id)["id"], "amount": str(item.amount),
                 "term_months": item.term_months, "purpose": item.purpose, "status": item.status,
@@ -142,7 +134,6 @@ def create_app(settings=None, scorer=None, llm=None, integrations=None):
                 "decision": decision, "next_action": next_action,
                 "info_request": decision.get("info_request") if decision and item.status == "info_requested" else None,
                 "signing_code": "1234" if item.status == "signing" else None, "steps": steps,
-                "consent_required": consent_required, "recalculation_required": needs_recalculation(session, item),
                 "events": [{"status": event.status, "created_at": utc(event.created_at)} for event in item.events]}
 
     def crm_profile(login):
@@ -165,16 +156,8 @@ def create_app(settings=None, scorer=None, llm=None, integrations=None):
         except (KeyError, ValueError) as exc:
             raise HTTPException(422, str(exc)) from exc
 
-    def has_consent(session, application_id):
-        return session.scalar(select(Consent.id).where(Consent.application_id == application_id,
-                                                       Consent.kind == "bki_request").limit(1)) is not None
-
-    def ensure_consent(session, item, owner_id, given):
-        """Согласие на запрос в БКИ. Старой заявке без него продолжение возможно только с явным согласием клиента."""
-        if has_consent(session, item.id):
-            return
-        if given is not True:
-            raise HTTPException(422, "Для продолжения нужно согласие на запрос в бюро кредитных историй")
+    def add_consent(session, item, owner_id):
+        """Сохраняет согласие клиента на запрос в БКИ: версию и текст, на которые он согласился, и sha256 текста."""
         session.add(Consent(application_id=item.id, owner_id=owner_id, kind="bki_request",
                             text_version=CONSENT_BKI["version"], text=CONSENT_BKI["text"],
                             text_sha256=hashlib.sha256(CONSENT_BKI["text"].encode()).hexdigest()))
@@ -288,11 +271,11 @@ def create_app(settings=None, scorer=None, llm=None, integrations=None):
     @app.post("/applications/{application_id}/submit", response_model=ApplicationOut)
     def submit(application_id: str, data: SubmitIn | None = None, owner_id: str = Depends(owner), session: Session = Depends(db)):
         item = get_application(session, application_id, owner_id, lock=True)
-        if item.status in ("draft", "scored") and latest(session, item) is None:
+        if item.status == "draft" and latest(session, item) is None:
             if data is None or not data.consent_bki:
                 raise HTTPException(422, "Для отправки заявки нужно согласие на запрос в бюро кредитных историй")
             validate_terms({k: getattr(item, k) for k in ("product_id", "amount", "term_months")})
-            ensure_consent(session, item, owner_id, True)
+            add_consent(session, item, owner_id)
             item.status = "submitted"
             item.events.append(Event(status="submitted"))
             return start(session, item)
@@ -301,10 +284,9 @@ def create_app(settings=None, scorer=None, llm=None, integrations=None):
         raise HTTPException(409, "Invalid transition")
 
     @app.post("/applications/{application_id}/retry", response_model=ApplicationOut)
-    def retry(application_id: str, data: SubmitIn | None = None, owner_id: str = Depends(owner), session: Session = Depends(db)):
+    def retry(application_id: str, owner_id: str = Depends(owner), session: Session = Depends(db)):
         item = get_application(session, application_id, owner_id, lock=True)
         if pipeline.failed(session, item):
-            ensure_consent(session, item, owner_id, data.consent_bki if data else None)
             return start(session, item)
         if latest(session, item) is not None or item.status in PROCESSING:
             return view(session, item)
@@ -317,10 +299,8 @@ def create_app(settings=None, scorer=None, llm=None, integrations=None):
             raise HTTPException(409, "Information was not requested")
         required = {f["key"] for f in latest(session, item).decision["info_request"]["fields"]}
         changes = data.model_dump(exclude_unset=True, mode="json")
-        consent = changes.pop("consent_bki", None)
         if set(changes) != required or any(v is None or v is False for v in changes.values()):
             raise HTTPException(422, "Provide exactly the requested fields; document flags must be true")
-        ensure_consent(session, item, owner_id, consent)
         saved = session.get(ApplicationInfo, item.id)
         if saved is None:
             saved = ApplicationInfo(application_id=item.id, data={})
@@ -330,25 +310,10 @@ def create_app(settings=None, scorer=None, llm=None, integrations=None):
         item.events.append(Event(status="submitted"))
         return start(session, item)
 
-    @app.post("/applications/{application_id}/continue", response_model=ApplicationOut)
-    def continue_application(application_id: str, data: SubmitIn, owner_id: str = Depends(owner), session: Session = Depends(db)):
-        """Продолжение старой заявки: без согласия (до версии 0.5) нужно явное согласие клиента, с согласием, но с
-        предложением по прежним правилам, достаточно запроса: банк пересчитает условия на сохранённом снимке."""
-        item = get_application(session, application_id, owner_id, lock=True)
-        if item.status not in CONTINUABLE or (has_consent(session, item.id) and not needs_recalculation(session, item)):
-            raise HTTPException(409, "Продолжение не требуется: условия актуальны или заявка в другом статусе")
-        ensure_consent(session, item, owner_id, data.consent_bki)  # согласие есть: ничего не требуется, нет: нужно явное
-        item.status = "submitted"
-        item.events.append(Event(status="submitted"))
-        return start(session, item)
-
     def capacity_problem(session, item):
         """Условия принимаются только если платёж всё ещё помещается в лимит клиента с учётом принятых и выданных кредитов."""
         evaluation = latest(session, item)
         features, decision = evaluation.features, evaluation.decision
-        if "net_monthly_cashflow" not in features:
-            return ("Условия выданы по правилам прежней версии. Продолжите заявку: нужно согласие на запрос кредитной "
-                    "истории и пересчёт условий, либо подайте новую заявку с теми же параметрами")
         scored = Decimal(str(features.get("internal_monthly_payment", 0)))
         current = internal_monthly_payment(session, item.inn, item.id)
         others = Decimal(str(features["bki_monthly_payment"])) - scored + current

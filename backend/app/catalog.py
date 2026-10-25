@@ -2,9 +2,6 @@ import csv
 from decimal import Decimal
 from pathlib import Path
 
-ALIASES = {"working_capital": "OBOR", "investment": "INV", "overdraft": "OVD", "express": "EXP",
-           "p-working-capital": "OBOR", "p-investment": "INV", "p-overdraft": "OVD", "p-express": "EXP"}
-
 
 def money(value):
     return str(Decimal(str(value)).quantize(Decimal("0.01")))
@@ -34,7 +31,7 @@ class Catalog:
             raise ValueError("Empty product catalog")
 
     def get(self, key):
-        return self.products[ALIASES.get(key, key)]
+        return self.products[key]
 
     def validate(self, key, amount, months):
         p = self.get(key)

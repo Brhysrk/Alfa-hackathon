@@ -1,6 +1,4 @@
-"""Политика решений demo-0.5.0: допустимый платёж, лимит заёмщика, применимость модели, продолжение старых заявок."""
-import hashlib
-import json
+"""Политика решений demo-0.5.0: допустимый платёж, лимит заёмщика, применимость модели."""
 from decimal import Decimal
 import pytest
 from fastapi.testclient import TestClient
@@ -9,9 +7,9 @@ from sqlalchemy.orm import Session
 from app.capacity import capacity, coverage
 from app.integrations import build_mock_integrations
 from app.main import create_app
-from app.models import Application, Consent, Evaluation, PipelineStep, SourceResponse
+from app.models import Consent, Evaluation, PipelineStep, SourceResponse
 from golden_flow import PERSONAS
-from helpers import CONSENT, MANAGER, TamperPort, as_persona, auth, create, payload, submit, with_ports
+from helpers import MANAGER, TamperPort, as_persona, auth, payload, submit, with_ports
 
 POLICY = {"pti_cap": 0.4, "cashflow_cover_min": 1.2}
 
@@ -40,8 +38,6 @@ def test_capacity_takes_the_stricter_of_load_and_cash_flow():
     assert load_binds["binding"] == "pti" and load_binds["available"] == Decimal("400000")
     with_debts = capacity(POLICY, {"monthly_revenue": 1_000_000, "net_monthly_cashflow": 120_000, "bki_monthly_payment": 30_000})
     assert with_debts["available"] == Decimal("70000")  # действующие платежи вычитаются из обоих ограничений
-    legacy = capacity(POLICY, {"monthly_revenue": 1_000_000, "bki_monthly_payment": 0})
-    assert legacy["cashflow_available"] is None and legacy["binding"] == "pti"
     assert coverage({"net_monthly_cashflow": 120_000, "bki_monthly_payment": 30_000}, Decimal("70000")) == pytest.approx(1.2)
 
 
@@ -232,68 +228,6 @@ def make_legacy(client, application_id):
         session.commit()
 
 
-def test_legacy_application_continues_only_with_an_explicit_consent(settings):
-    with TestClient(create_app(settings)) as c:
-        url, item, h = as_persona(c, "ideal", amount="8000000.00")
-        assert item["status"] == "approved"
-        make_legacy(c, item["id"])
-        legacy = c.get(url, headers=h).json()
-        assert legacy["consent_required"] is True and legacy["next_action"] == "accept_or_decline"
-        refused = c.post(url + "/accept", headers=h)
-        assert refused.status_code == 409 and "прежней версии" in refused.json()["detail"]
-        assert c.get(url, headers=h).json()["status"] == "approved"
-        assert c.post(url + "/continue", headers=h, json={"consent_bki": False}).status_code == 422
-        assert c.post(url + "/continue", headers=h, json={}).status_code == 422
-        assert c.get(url, headers=h).json()["consent_required"] is True  # согласие задним числом не создано
-        with Session(c.app.state.engine) as session:
-            assert session.scalars(select(Consent).where(Consent.application_id == item["id"])).all() == []
-        done = c.post(url + "/continue", headers=h, json=CONSENT).json()
-        assert done["status"] == "approved" and done["consent_required"] is False
-        assert [s["step"] for s in done["steps"]] == ["checking", "enrichment", "scoring", "decision"]
-        with Session(c.app.state.engine) as session:
-            consent = session.scalars(select(Consent).where(Consent.application_id == item["id"])).one()
-            assert consent.kind == "bki_request" and consent.text and consent.text_sha256 == hashlib.sha256(consent.text.encode()).hexdigest()
-            assert {r.source for r in session.scalars(select(SourceResponse).where(SourceResponse.application_id == item["id"]))
-                    if r.status == "ok"} == {"crm", "egrul", "fns", "courts", "abs_turnover", "bki"}
-        assert "net_monthly_cashflow" in evaluation_of(c, item["id"]).features  # условия пересчитаны по текущей политике
-        assert c.post(url + "/continue", headers=h, json=CONSENT).status_code == 409
-        assert c.post(url + "/accept", headers=h).json()["status"] == "signing"
-
-
-def test_legacy_manual_review_is_explained_not_a_server_error(settings):
-    with TestClient(create_app(settings)) as c:
-        url, item, h = review_case(c)
-        make_legacy(c, item["id"])
-        bank = auth(c, MANAGER)
-        response = c.post("/bank" + url + "/decision", headers=bank, json=REVIEW)
-        assert response.status_code == 409 and "создана до версии 0.5" in response.json()["detail"]
-        assert c.post(url + "/continue", headers=h, json=CONSENT).json()["status"] == "manual_review"
-        assert c.post("/bank" + url + "/decision", headers=bank, json=REVIEW).status_code == 200
-
-
-def test_issued_and_rejected_legacy_applications_are_left_alone(settings):
-    with TestClient(create_app(settings)) as c:
-        url, item = issue(c, auth(c), "2000000.00")
-        assert item["status"] == "issued"
-        h = auth(c)
-        make_legacy(c, item["id"])
-        before = c.get(url, headers=h).json()
-        assert c.post(url + "/continue", headers=h, json=CONSENT).status_code == 409
-        assert c.get(url, headers=h).json() == before and before["status"] == "issued"
-
-
-def test_legacy_info_request_needs_the_consent_in_the_answer(settings):
-    with TestClient(create_app(settings)) as c:
-        url, item, h = as_persona(c, "nodocs")
-        assert item["status"] == "info_requested"
-        make_legacy(c, item["id"])
-        answer = {"has_bank_statement": True, "has_financial_statements": True}
-        assert c.get(url, headers=h).json()["consent_required"] is True
-        assert c.post(url + "/info", headers=h, json=answer).status_code == 422
-        done = c.post(url + "/info", headers=h, json={**answer, "consent_bki": True}).json()
-        assert done["status"] != "info_requested" and done["consent_required"] is False
-
-
 def test_cancelling_before_signing_releases_the_reserved_limit(settings):
     """Принятое, но неподписанное предложение занимает лимит; отказ до подписания его освобождает."""
     with TestClient(create_app(settings)) as c:
@@ -361,26 +295,6 @@ def test_internal_exception_basis_is_not_visible_to_the_client(settings):
             assert "ВНУТРЕННИЙ" not in text and "exception_basis" not in text and "applicability" not in text and "audit" not in text
 
 
-def test_consented_offer_of_the_previous_version_can_be_recalculated(settings):
-    """Согласие у заявки есть, а предложение выдано без оценки потока: отдельный путь пересчёта без нового согласия."""
-    with TestClient(create_app(settings)) as c:
-        url, item, h = as_persona(c, "ideal", amount="8000000.00")
-        with Session(c.app.state.engine) as session:  # предложение предыдущей версии: согласие и снимок есть, потока в признаках нет
-            evaluation = session.scalars(select(Evaluation).where(Evaluation.application_id == item["id"])).first()
-            evaluation.features = {k: v for k, v in evaluation.features.items()
-                                   if k not in ("net_monthly_cashflow", "turnover_to_revenue", "internal_monthly_payment")}
-            session.commit()
-        stale = c.get(url, headers=h).json()
-        assert stale["consent_required"] is False and stale["recalculation_required"] is True
-        assert c.post(url + "/accept", headers=h).status_code == 409
-        done = c.post(url + "/continue", headers=h, json={}).json()  # нового согласия не нужно
-        assert done["status"] == "approved" and done["recalculation_required"] is False
-        assert c.post(url + "/continue", headers=h, json={}).status_code == 409  # теперь условия актуальны
-        with Session(c.app.state.engine) as session:
-            assert len(session.scalars(select(Consent).where(Consent.application_id == item["id"])).all()) == 1  # согласие не дублируется
-        assert c.post(url + "/accept", headers=h).json()["status"] == "signing"
-
-
 def test_retired_product_in_the_crm_profile_does_not_break_the_cabinet(settings):
     def retire(data):
         data["last_request"] = {"product_id": "RETIRED", "amount": 1000000.0, "term_months": 12, "purpose": "x"}
@@ -390,15 +304,3 @@ def test_retired_product_in_the_crm_profile_does_not_break_the_cabinet(settings)
         me = c.get("/me", headers=auth(c))
         assert me.status_code == 200 and me.json()["last_request"] is None and me.json()["company"]["inn"]
 
-
-def test_legacy_scored_application_can_be_submitted_for_recalculation(settings):
-    with TestClient(create_app(settings)) as c:
-        h = auth(c)
-        url = create(c, h, payload("ideal", amount="8000000.00"))
-        with Session(c.app.state.engine) as session:  # заявка прежней версии: оценена, но без сохранённой Evaluation
-            session.get(Application, url.rsplit("/", 1)[-1]).status = "scored"
-            session.commit()
-        shown = c.get(url, headers=h).json()
-        assert shown["next_action"] == "submit"
-        assert c.post(url + "/submit", headers=h, json={}).status_code == 422
-        assert c.post(url + "/submit", headers=h, json=CONSENT).json()["status"] == "approved"

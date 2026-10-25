@@ -13,7 +13,7 @@ from .schemas import valid_inn
 log = logging.getLogger(__name__)
 
 STATUS = {"draft": "черновик", "submitted": "заявка отправлена", "checking": "проверяем условия заявки",
-          "enrichment": "запрашиваем данные о компании", "scoring": "оцениваем риск", "scored": "оценка рассчитана",
+          "enrichment": "запрашиваем данные о компании", "scoring": "оцениваем риск",
           "approved": "одобрено", "counter_offer": "встречное предложение банка", "info_requested": "банку нужны дополнительные сведения",
           "manual_review": "заявку проверяет сотрудник банка", "rejected": "отказ", "signing": "ожидает подписания",
           "issued": "кредит выдан (демо)", "cancelled": "вы отказались от предложения"}

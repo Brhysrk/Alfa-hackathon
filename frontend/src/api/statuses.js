@@ -8,7 +8,6 @@ export const STATUSES = {
   checking: { label: 'Проверяем заявку', final: false, waitsForClient: false },
   enrichment: { label: 'Запрашиваем данные о компании', final: false, waitsForClient: false },
   scoring: { label: 'Оцениваем риск', final: false, waitsForClient: false },
-  scored: { label: 'Оценка риска готова', final: false, waitsForClient: false },
   manual_review: { label: 'Заявку смотрит кредитный специалист', final: false, waitsForClient: false },
   approved: { label: 'Одобрено', final: false, waitsForClient: true },
   counter_offer: { label: 'Встречное предложение', final: false, waitsForClient: true },

@@ -10,7 +10,7 @@ const MAX_PAGE = 100; // предел limit на сервере
 
 const TABS = [
   { key: 'review', label: 'Ждут решения', statuses: ['manual_review'] },
-  { key: 'progress', label: 'В обработке', statuses: ['submitted', 'checking', 'enrichment', 'scoring', 'scored'] },
+  { key: 'progress', label: 'В обработке', statuses: ['submitted', 'checking', 'enrichment', 'scoring'] },
   { key: 'client', label: 'Ждут клиента', statuses: ['approved', 'counter_offer', 'info_requested', 'signing'] },
   { key: 'done', label: 'Завершены', statuses: ['issued', 'rejected', 'cancelled'] },
   { key: 'all', label: 'Все', statuses: null },

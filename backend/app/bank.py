@@ -145,8 +145,7 @@ def install_bank_routes(app, *, db, employee, catalog, pipeline, decisions, scor
             lock_borrower(session, item.inn)
             snapshot = load_snapshot(session, item.id)
             if snapshot.missing():
-                raise HTTPException(409, "У заявки нет снимка данных: она создана до версии 0.5. Клиент должен продолжить заявку, "
-                                         "дав согласие на запрос кредитной истории, после чего данные будут собраны заново")
+                raise HTTPException(409, "У заявки нет снимка данных: сначала нужно пройти проверку или запросить свежие данные")
             try:
                 product_id = catalog.validate(item.product_id, data.approved_amount, data.term_months)
                 product = catalog.get(product_id)

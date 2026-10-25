@@ -173,7 +173,7 @@ export default function ApplicationsPage({ company }) {
   );
 }
 
-// next_action с сервера: что клиенту сделать дальше. Заявке без согласия (создана до версии 0.5) нужен отдельный шаг.
+// next_action с сервера: что клиенту сделать дальше.
 const NEXT_HINTS = {
   submit: 'Заявка не отправлена: откройте её и отправьте',
   wait_check: 'Проверяем заявку, обновлять страницу не нужно',
@@ -185,8 +185,5 @@ const NEXT_HINTS = {
 };
 
 function hintFor(a) {
-  if (a.consent_required && ['manual_review', 'approved', 'counter_offer'].includes(a.status)) {
-    return 'Заявка создана в прошлой версии: откройте её и подтвердите согласие, чтобы обновить условия';
-  }
   return NEXT_HINTS[a.next_action] ?? '';
 }

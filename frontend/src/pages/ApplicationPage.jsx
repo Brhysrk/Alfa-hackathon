@@ -4,7 +4,7 @@ import { navigate } from '../router';
 import ApplicationStatus from './ApplicationStatus';
 
 // Адрес /applications/:id: загружает заявку с сервера, поэтому экран переживает обновление страницы.
-export default function ApplicationPage({ id, me }) {
+export default function ApplicationPage({ id }) {
   const [state, setState] = useState({ app: null, products: [], error: '', notFound: false });
 
   const load = useCallback(() => {
@@ -46,7 +46,6 @@ export default function ApplicationPage({ id, me }) {
       application={state.app}
       productName={product?.name}
       product={product}
-      consentText={me?.consents?.bki_request?.text}
       onBack={() => navigate('/applications')}
       onProducts={() => navigate('/products')}
     />

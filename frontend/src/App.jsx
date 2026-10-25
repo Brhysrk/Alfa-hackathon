@@ -118,7 +118,7 @@ function ClientCabinet({ me, route }) {
 
   if (route.path === '/') return <Redirect to="/applications" />;
   if (route.path === '/applications') return <ApplicationsPage company={me.company} />;
-  if (application) return <ApplicationPage key={application.id} id={application.id} me={me} />;
+  if (application) return <ApplicationPage key={application.id} id={application.id} />;
   if (route.path === '/products') {
     return <ProductsPage company={me.company} lastRequest={me.last_request} onSelect={(product, purpose) => openForm(product, purpose)} />;
   }

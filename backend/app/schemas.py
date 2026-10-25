@@ -96,15 +96,11 @@ class ApplicationOut(BaseModel):
     events: list[EventOut]
     info_request: dict | None = None
     signing_code: str | None = None
-    consent_required: bool = False
-    recalculation_required: bool = False
     steps: list[StepOut] = []
 
 
 class AdditionalInfo(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    # Нужен только старым заявкам без согласия на запрос в БКИ.
-    consent_bki: bool | None = Field(default=None, strict=True)
     has_bank_statement: bool | None = Field(default=None, strict=True)
     has_financial_statements: bool | None = Field(default=None, strict=True)
     declared_revenue: Annotated[Decimal, Field(gt=0, le=1_000_000_000_000, decimal_places=2)] | None = None

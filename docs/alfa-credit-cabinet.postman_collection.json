@@ -2150,97 +2150,7 @@
       "name": "F. По ситуации (не часть сквозных сценариев)",
       "item": [
         {
-          "name": "F1. Вход клиента demo01",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/auth/login",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "auth",
-                "login"
-              ]
-            },
-            "description": "",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"username\": \"demo01@alfa-demo.test\",\n  \"password\": \"{{demo_password}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "auth": {
-              "type": "noauth"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('status 200', () => pm.response.to.have.status(200));",
-                  "pm.collectionVariables.set('token', pm.response.json().access_token);"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "F2. Продолжить заявку прошлой версии: согласие и пересчёт",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/applications/{{application_id}}/continue",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "applications",
-                "{{application_id}}",
-                "continue"
-              ]
-            },
-            "description": "Пример для заявки прежней версии в manual_review, approved или counter_offer. Если согласия нет, передайте consent_bki: true; при уже сохранённом согласии и recalculation_required: true достаточно {}. У актуальной заявки ответ 409. Войдите владельцем заявки и задайте её ID в application_id.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"consent_bki\": true\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{token}}",
-                  "type": "string"
-                }
-              ]
-            }
-          }
-        },
-        {
-          "name": "F3. Вход сотрудника",
+          "name": "F1. Вход сотрудника",
           "request": {
             "method": "POST",
             "header": [
@@ -2287,7 +2197,7 @@
           ]
         },
         {
-          "name": "F4. Свежие данные источников и пересчёт заявки",
+          "name": "F2. Свежие данные источников и пересчёт заявки",
           "request": {
             "method": "POST",
             "header": [],
@@ -2317,7 +2227,7 @@
           }
         },
         {
-          "name": "F5. Решение вне популяции модели (массовый адрес)",
+          "name": "F3. Решение вне популяции модели (массовый адрес)",
           "request": {
             "method": "POST",
             "header": [
