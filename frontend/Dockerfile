@@ -1,4 +1,4 @@
-FROM node:22-alpine AS build
+FROM node:22.23.4-alpine AS build
 WORKDIR /frontend
 COPY frontend/package.json frontend/pnpm-lock.yaml ./
 RUN npm install --global pnpm@11.25.0 && pnpm install --frozen-lockfile
@@ -9,7 +9,7 @@ ARG VITE_API_URL=/api
 ARG VITE_USE_MOCKS=false
 ENV VITE_API_URL=$VITE_API_URL VITE_USE_MOCKS=$VITE_USE_MOCKS
 RUN pnpm run build
-FROM nginx:1.28-alpine
+FROM nginx:1.28.3-alpine
 COPY --from=build /frontend/dist /usr/share/nginx/html
 COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
 EXPOSE 80

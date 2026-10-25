@@ -128,5 +128,4 @@
 
 Автоматический эквивалент основных сценариев - `scripts/smoke.py`.
 Запуск с чистой PostgreSQL и проверкой конкурентных запросов -
-`scripts/smoke_docker.sh`. Фактически выполненные проверки записаны в
-[docs/history/verification.md](history/verification.md).
+`scripts/smoke_docker.sh`. Состав проверок: [testing](testing.md).

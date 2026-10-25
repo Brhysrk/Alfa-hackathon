@@ -21,7 +21,7 @@ Tuna даёт бесплатный постоянный поддомен и ту
    ```
 
 Для длительного показа запустите туннель отдельным контейнером в сети Compose. Сохраните токен Tuna и поддомен в файле вне репозитория,
-например `E:\alfa\tools\tuna.env`:
+например `C:/tools/tuna.env`:
 
 ```dotenv
 TUNA_TOKEN=<токен из аккаунта Tuna>
@@ -32,7 +32,7 @@ TUNA_SUBDOMAIN=<поддомен без зоны>
 
 ```powershell
 docker run -d --name alfa-tuna --restart unless-stopped `
-  --network <проект>_default --env-file E:\alfa\tools\tuna.env `
+  --network <проект>_default --env-file C:/tools/tuna.env `
   yuccastream/tuna:latest http frontend:80 --inspect=false
 ```
 

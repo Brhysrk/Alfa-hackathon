@@ -10,7 +10,6 @@
 | `scoring/` | **скоркарта**: признаки, биннинг/WoE, обучение, скорер для сервиса - см. [scoring/README.md](scoring/README.md) |
 | `docs/scorecard_research.md` | 13 примеров скоркарт/методик и что из них взято |
 | `docs/integration_contract.md` | контракт данных ML для бэкенда, расчёт признаков для текущей заявки |
-| `../docs/history/ml-drafts/` | ранние черновики: правила решения, предложения по контракту, тестовые сценарии (история; действующие правила в `../docs/decision-policy.md`) |
 | `export_api_catalog.py` | выгрузка демо-клиентов и продуктов в формате контракта → `data/synthetic/api/` |
 | `generate.py` | генератор синтетических данных (детерминированный, `--n`, `--seed`) |
 | `calibrate_rfsd.py`, `calibrate_fns.py`, `calibrate_sba.py` | калибровка генератора по открытым данным → `calibration/*.json` |
@@ -22,7 +21,7 @@
 ## Как воспроизвести
 
 ```bash
-python -m pip install numpy pandas scipy scikit-learn polars pyarrow
+python -m pip install numpy pandas scipy scikit-learn lightgbm polars pyarrow
 python ml/generate.py --n 30000 --seed 42      # ~40 с, пересоздаёт ml/data/synthetic
 python ml/validate_synthetic.py                # отчёт в ml/reports/
 ```
