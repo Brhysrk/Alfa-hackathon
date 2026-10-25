@@ -13,7 +13,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-from huggingface_hub import HfApi
+try:
+    from huggingface_hub import HfApi
+except ModuleNotFoundError as exc:
+    if exc.name != "huggingface_hub":
+        raise
+    sys.exit("Установите инструмент развёртывания: python -m pip install -r deploy/requirements.txt")
 
 ROOT = Path(__file__).resolve().parents[1]
 SPACE_DIR = ROOT / "build" / "space"

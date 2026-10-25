@@ -19,7 +19,19 @@ Render, Railway и ngrok при включённом VPN не открылись
 Контейнер один: nginx отдаёт сайт и передаёт `/api` в backend, база SQLite внутри контейнера. Образ собран и проверен
 локально: `scripts/smoke.py` прошёл против него по порту 7860.
 
-**Быстрый путь:** войдите (`hf auth login`, токен с правом записи) и выполните одну команду, она создаст Space, задаст
+Для развёртывания нужны Python 3.12+ и Node.js 22.13+; Docker Compose не требует
+локальной установки Node.js, но сборка каталога для Space выполняет сборку frontend на компьютере.
+В активном виртуальном окружении Python установите отдельные инструменты развёртывания
+и зависимости frontend:
+
+```powershell
+python -m pip install -r deploy/requirements.txt
+cd frontend
+npx --yes pnpm@11.25.0 install --frozen-lockfile
+cd ..
+```
+
+**Быстрый путь:** войдите (`hf auth login`, токен с правом записи) и выполните команду, она создаст Space, задаст
 секреты, соберёт образ и загрузит его (пароль демо-учёток сохранится в `build/space-credentials.txt`, в вывод не
 печатается; `--private` делает Space закрытым, `--code-only` обновляет код без смены пароля):
 
@@ -29,7 +41,7 @@ python scripts/deploy_space.py
 
 Ниже те же шаги вручную.
 
-1. Аккаунт на huggingface.co, токен с правом записи (Settings → Access Tokens → Write). Команда `hf` уже установлена с Python.
+1. Аккаунт на huggingface.co, токен с правом записи (Settings → Access Tokens → Write). Команда `hf` появляется после установки `deploy/requirements.txt`, как показано выше.
    ```powershell
    hf auth login
    ```
@@ -43,7 +55,7 @@ python scripts/deploy_space.py
    Без `DEMO_PASSWORD` контейнер не стартует и пишет почему.
 4. Собрать и выложить из корня репозитория (ветка `main`):
    ```powershell
-   cd frontend; pnpm install --frozen-lockfile; cd ..
+   cd frontend; npx --yes pnpm@11.25.0 install --frozen-lockfile; cd ..
    python scripts/build_space.py
    hf upload <логин>/alfa-credit build/space . --repo-type space
    ```

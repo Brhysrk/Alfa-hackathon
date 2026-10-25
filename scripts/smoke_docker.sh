@@ -21,7 +21,9 @@ chmod 600 "$smoke_env"
 set -a
 . "$smoke_env"
 set +a
-docker compose --env-file "$smoke_env" -p "$smoke_project" up --build --wait --wait-timeout 180
+# Pull base images and rebuild every dependency layer instead of relying on a previous local build.
+docker compose --env-file "$smoke_env" -p "$smoke_project" build --pull --no-cache
+docker compose --env-file "$smoke_env" -p "$smoke_project" up --wait --wait-timeout 180
 CHECK_CONCURRENCY=1 API_URL=http://localhost:18000 python3 scripts/smoke.py "$smoke_id"
 docker compose --env-file "$smoke_env" -p "$smoke_project" restart backend
 docker compose --env-file "$smoke_env" -p "$smoke_project" up --wait --wait-timeout 90
