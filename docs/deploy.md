@@ -41,7 +41,7 @@ python scripts/deploy_space.py
    - `DEMO_PASSWORD`: придумайте пароль не короче 12 символов (его будете давать жюри);
    - `SECRET_KEY`: 32+ случайных символа (`python -c "import secrets; print(secrets.token_hex(32))"`).
    Без `DEMO_PASSWORD` контейнер не стартует и пишет почему.
-4. Собрать и выложить из корня репозитория (ветка `feature/pipeline-integrations`):
+4. Собрать и выложить из корня репозитория (ветка `main`):
    ```powershell
    cd frontend; pnpm install --frozen-lockfile; cd ..
    python scripts/build_space.py
