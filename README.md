@@ -1,102 +1,141 @@
 # Умный кредитный кабинет предпринимателя
 
-**Публичный стенд: https://quick-plover-7453.a.tuna.free** (пароль демо-учёток выдаётся жюри отдельно; стенд работает, пока включён
-компьютер команды; при первом заходе Tuna один раз показывает предупреждение, нажмите «продолжить»). Как он развёрнут: [docs/deploy.md](docs/deploy.md).
+**Демонстрационный стенд:** https://quick-plover-7453.a.tuna.free. Пароль выдаём жюри отдельно. Стенд доступен, пока работает компьютер команды. При первом открытии Tuna может показать предупреждение - нажмите «Продолжить». Устройство стенда описано в [инструкции развёртывания](docs/deploy.md).
 
-Прототип хакатона: клиентский кабинет и очередь сотрудника банка. Клиент выбирает продукт, подаёт заявку и видит решение
-и следующее действие, сотрудник разбирает пограничные заявки. Данные синтетические; внешние системы, документы и подписание
-имитируются, договора и перевода денег нет.
+Это прототип для хакатона. Предприниматель выбирает кредит, подаёт заявку и получает решение с пояснением и следующим действием. Сотрудник банка видит очередь и разбирает заявки, требующие ручной проверки.
 
-## Запуск (Docker)
+Все компании и данные синтетические. Ответы внешних систем, получение документов, подписание и выдача имитируются: сервис не оформляет договор и не переводит деньги.
 
-Нужны Git, Python 3.12+ и Docker с Compose v2. Зависимости приложения ставятся внутри образов.
+## Запуск через Docker
+
+Нужны Git, Python 3.12+ и Docker с Compose v2. Зависимости приложения устанавливаются в контейнерах.
 
 ```sh
 git clone https://github.com/Brhysrk/Alfa-hackathon.git
 cd Alfa-hackathon
-python3 scripts/init_env.py        # создаёт .env со случайными секретами, существующий файл не трогает
+python3 scripts/init_env.py
 docker compose up --build --wait
 ```
 
-На Windows вместо `python3` используйте `python` или `py`. Сайт: http://localhost:5173 (запросы `/api` проходят через nginx к backend), документация API: http://localhost:8000/docs.
-Проверка: `http://localhost:5173/api/health` возвращает `status: ok`. Остановка: `docker compose down` (без `-v`, иначе удалится база).
+На Windows используйте `python` или `py` вместо `python3`. Скрипт `init_env.py` создаёт `.env` со случайными секретами. Если файл уже есть, пропустите этот шаг: повторный запуск завершится с `FileExistsError`, но не изменит файл.
 
-Пароль всех учёток - значение `DEMO_PASSWORD` в `.env`. Логины перечислены на экране входа:
+Сайт откроется на http://localhost:5173, Swagger - на http://localhost:8000/docs. Запрос `http://localhost:5173/api/health` должен вернуть `{"status":"ok","database":"ok"}`. Для остановки выполните `docker compose down`. Флаг `-v` удаляет базу, поэтому используйте его только для намеренного сброса демо.
+
+Пароль всех учётных записей - `DEMO_PASSWORD` из корневого `.env`. Логины есть на экране входа.
 
 | Сценарий | Логин |
 |---|---|
-| Встречное предложение (10 млн; при 8 млн одобрение) | `demo01@alfa-demo.test` |
+| Встречное предложение при 10 млн ₽; одобрение при 8 млн ₽ | `demo01@alfa-demo.test` |
 | Отказ по денежному потоку | `demo02@alfa-demo.test` |
-| Дозапрос данных | `demo03@alfa-demo.test` |
+| Дозапрос документов | `demo03@alfa-demo.test` |
 | Отказ из-за просрочки | `demo04@alfa-demo.test` |
 | Ручное рассмотрение | `demo06@alfa-demo.test`, `demo11@alfa-demo.test` |
 | Сбой ФНС и повтор проверки | `demo08@alfa-demo.test` |
-| Сотрудник банка | `manager01@alfa-demo.test` |
+| Кабинет сотрудника | `manager01@alfa-demo.test`, `manager02@alfa-demo.test` |
 
-Шаги проверки обоих кабинетов: [docs/demo-guide.md](docs/demo-guide.md). Выкладка на сервер или через туннель: [docs/deploy.md](docs/deploy.md).
+Пошаговые сценарии обоих кабинетов собраны в [demo-guide](docs/demo-guide.md). Выдача кредита расходует лимит клиента, поэтому повтор на той же базе может дать другой результат.
 
-## Как это работает
+## Как принимается решение
 
-Заявка проходит этапы «проверка, данные из источников, оценка риска, решение». Данные приходят из шести источников (досье клиента,
-ЕГРЮЛ/ЕГРИП, ФНС, суды, обороты по счёту, БКИ; моки на синтетике из `ml/data/synthetic`), по ним строятся признаки и считает скоркарта,
-решение принимают правила `backend/app/policies/demo.json`. Допустимый платёж - меньшая из двух величин: 40 % оборота и денежный
-поток по счёту с запасом 1,2, за вычетом действующих платежей. Пороги - допущения демо. Подробности:
-[политика решений](docs/decision-policy.md), [источники данных](docs/integrations.md), [архитектура](docs/architecture.md).
+Заявка проходит проверку условий, сбор данных, скоринг и применение кредитной политики. Шесть источников - досье клиента, ЕГРЮЛ/ЕГРИП, ФНС, суды, обороты по счёту и БКИ - реализованы моками на CSV из `ml/data/synthetic`.
 
-## Ассистент и LLM
+Скоркарта оценивает риск, а правила из `backend/app/policies/demo.json` определяют исход и условия. Допустимый новый платёж равен меньшей из двух величин: 40% среднемесячных поступлений или чистый месячный поток по счёту, делённый на 1,2. Из обеих величин вычитаются платежи по БКИ и по уже принятым и выданным кредитам этого банка. Пороги выбраны для демо.
 
-В поставке LLM не включена: ассистент отвечает готовыми пояснениями по фактам заявки. Для подключения модели с открытыми весами
-задайте в `.env` `LLM_BASE_URL`, `LLM_MODEL` и `LLM_API_KEY` (любой OpenAI-совместимый сервер, маршрут `/v1/chat/completions`;
-из Docker локальную модель можно адресовать как `http://host.docker.internal:1234/v1`). На публичном стенде модель не подключена.
-Статус подключения: `GET /assistant/status`. Выбранную модель, источник весов и лицензию укажите в
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Расчёт и ограничения описаны в [политике решений](docs/decision-policy.md), работа с источниками - в [интеграциях](docs/integrations.md), модули и хранение данных - в [архитектуре](docs/architecture.md).
+
+## Ассистент
+
+По умолчанию ассистент возвращает готовые пояснения по фактам заявки. На публичном стенде LLM также не подключена.
+
+Для подключения модели задайте в `.env` `LLM_BASE_URL`, `LLM_MODEL` и при необходимости `LLM_API_KEY`. Нужен сервер с OpenAI-совместимым маршрутом `/v1/chat/completions`. Для сервера на компьютере вне Docker пример базового адреса - `http://host.docker.internal:1234/v1`. Наличие конфигурации показывает `GET /assistant/status`; доступность модели этот запрос не проверяет.
+
+Если подключаете модель с открытыми весами, запишите её точное название, источник весов и лицензию в [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Ассистент поясняет решение, но не меняет заявку.
 
 ## Запуск без Docker
 
-Нужны Python 3.12+ и Node.js 22.13+. Команды ниже для Linux и macOS; на Windows интерпретатор лежит в `.venv\Scripts\python.exe`.
+Нужны Python 3.12+ и Node.js 22.13+. Все команды выполняются из корня репозитория, если не указано иное.
+
+Linux и macOS: в первом терминале запустите API:
 
 ```sh
-python3 -m venv .venv && .venv/bin/python -m pip install -r backend/requirements-dev.txt
-.venv/bin/python scripts/run_local.py          # API на :8000, база SQLite, создаёт .env при необходимости
-cd frontend && npx --yes pnpm@11.25.0 install --frozen-lockfile
+python3 -m venv .venv
+.venv/bin/python -m pip install -r backend/requirements-dev.txt
+.venv/bin/python scripts/run_local.py
+```
+
+Во втором терминале запустите интерфейс:
+
+```sh
+cd frontend
+npx --yes pnpm@11.25.0 install --frozen-lockfile
 VITE_USE_MOCKS=false VITE_API_URL=http://localhost:8000 npx --yes pnpm@11.25.0 dev --port 5173 --strictPort
 ```
 
-Без `VITE_USE_MOCKS=false` frontend работает на заглушках (пароль `demo`, решения имитируются, на экранах висит плашка). В Docker заглушек нет.
+Windows PowerShell: первый терминал:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements-dev.txt
+.\.venv\Scripts\python.exe scripts/run_local.py
+```
+
+Второй терминал:
+
+```powershell
+cd frontend
+npx --yes pnpm@11.25.0 install --frozen-lockfile
+$env:VITE_USE_MOCKS = "false"
+$env:VITE_API_URL = "http://localhost:8000"
+npx --yes pnpm@11.25.0 dev --port 5173 --strictPort
+```
+
+API работает на порту 8000, локальная база - SQLite. `run_local.py` создаёт корневой `.env`, если его ещё нет, и читает настройки из него. Без `VITE_USE_MOCKS=false` режим разработки frontend использует локальные заглушки с паролем `demo`. Их можно узнать по плашке «Режим заглушек».
 
 ## Проверки
 
+Команды ниже даны для Linux и macOS. На Windows замените `.venv/bin/python` на `.\.venv\Scripts\python.exe`; `smoke_docker.sh` запускайте в Bash с доступом к Docker.
+
 ```sh
-.venv/bin/python -m pytest -q                                   # backend
-.venv/bin/python scripts/export_openapi.py --check              # схема API совпадает с кодом
+.venv/bin/python -m pytest -q
+.venv/bin/python scripts/export_openapi.py --check
 .venv/bin/python scripts/export_postman.py --check
-cd frontend && npx --yes pnpm@11.25.0 build && npx --yes pnpm@11.25.0 lint
-API_URL=http://localhost:8000 DEMO_PASSWORD='<из .env>' .venv/bin/python scripts/smoke.py   # сквозной сценарий по HTTP
-./scripts/smoke_docker.sh                                       # чистая база PostgreSQL, перезапуск, параллельные запросы
 ```
 
-CI запускает те же проверки. Результаты прогонов и история работы: [docs/history](docs/history/README.md).
+В каталоге `frontend`:
+
+```sh
+npx --yes pnpm@11.25.0 build
+npx --yes pnpm@11.25.0 lint
+```
+
+Из корня репозитория, при запущенном API:
+
+```sh
+API_URL=http://localhost:8000 DEMO_PASSWORD='<из .env>' .venv/bin/python scripts/smoke.py
+./scripts/smoke_docker.sh
+```
+
+`smoke.py` проходит основной сценарий по HTTP и создаёт демо-заявки. `smoke_docker.sh` проверяет чистую PostgreSQL, перезапуск и конкурентные запросы. Эти проверки также входят в CI. Записи о выполненных прогонах хранятся в [docs/history](docs/history/README.md).
 
 ## Документация
 
-| Документ | Содержимое |
+| Документ | О чём |
 |---|---|
-| [demo-guide](docs/demo-guide.md) | Сценарий проверки для жюри |
-| [architecture](docs/architecture.md) | Компоненты, таблицы, поток заявки |
-| [application-states](docs/application-states.md) | Статусы, переходы, повторные действия |
-| [decision-policy](docs/decision-policy.md) | Правила решения, лимит заёмщика, старые заявки |
-| [integrations](docs/integrations.md) | Источники данных, проверки, сбои, настройки конвейера |
-| [api-contract](docs/api-contract.md), [bank-api](docs/bank-api.md) | API клиента и сотрудника; [OpenAPI](docs/openapi.json), [Postman](docs/alfa-credit-cabinet.postman_collection.json) |
-| [frontend](docs/frontend.md) | Экраны, режимы запуска, оформление |
-| [model-limitations](docs/model-limitations.md) | Ограничения модели и синтетических данных |
-| [deploy](docs/deploy.md) | Выкладка: Hugging Face, туннель Tuna, VPS |
-| [ml/scoring](ml/scoring/README.md), [ml/reports](ml/reports) | Скоркарта, отчёты по качеству модели |
-| [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md) | Зависимости и имитируемые интеграции |
-| [docs/submission](docs/submission/README.md) | Материалы сдачи |
+| [demo-guide](docs/demo-guide.md) | Порядок демонстрации для жюри |
+| [architecture](docs/architecture.md) | Компоненты, таблицы и поток заявки |
+| [application-states](docs/application-states.md) | Статусы, переходы и повторные действия |
+| [decision-policy](docs/decision-policy.md) | Правила решения, лимит клиента и старые заявки |
+| [integrations](docs/integrations.md) | Источники данных, проверки ответов и обработка сбоев |
+| [api-contract](docs/api-contract.md), [bank-api](docs/bank-api.md) | Клиентский и банковский API; [OpenAPI](docs/openapi.json), [Postman](docs/alfa-credit-cabinet.postman_collection.json) |
+| [frontend](docs/frontend.md) | Экраны и режимы интерфейса |
+| [model-limitations](docs/model-limitations.md) | Ограничения модели и синтетики |
+| [deploy](docs/deploy.md) | Развёртывание через Tuna, Hugging Face или VPS |
+| [ml/scoring](ml/scoring/README.md), [ml/reports](ml/reports) | Скоркарта и отчёты по модели |
+| [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md) | Зависимости и смоделированные интеграции |
+| [docs/submission](docs/submission/README.md) | Материалы сдачи, закреплённые на отдельном коммите |
 
-## Ограничения
+## Ограничения прототипа
 
-Логин закреплён за одной компанией, ролей внутри компании (директор, бухгалтер) нет, пароль общий. Конвейер работает потоком внутри
-процесса backend, без очереди сообщений. Согласие на запрос в БКИ - одна запись на заявку без срока и отзыва. Недостающие колонки
-БД добавляет миграция при старте (`backend/app/migrations.py`), поэтому том PostgreSQL от прошлой версии обновляется без потери данных.
-Остальные ограничения: [model-limitations](docs/model-limitations.md), [decision-policy](docs/decision-policy.md).
+У каждого логина одна компания; ролей директора и бухгалтера внутри компании нет. Пароль общий для демо-учёток. Конвейер выполняется в потоке backend без очереди сообщений. Согласие на запрос в БКИ хранится одной записью на заявку, без срока и отзыва.
+
+Миграции при старте добавляют недостающие колонки (`backend/app/migrations.py`), сохраняя существующие данные. Перед обновлением стенда сделайте резервную копию базы. Остальные ограничения описаны в [model-limitations](docs/model-limitations.md) и [decision-policy](docs/decision-policy.md).

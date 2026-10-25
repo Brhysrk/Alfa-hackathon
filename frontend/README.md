@@ -1,20 +1,30 @@
 # Интерфейс кредитного кабинета
 
-React-приложение содержит клиентский кабинет и рабочее место сотрудника банка.
-Для запуска всего проекта используйте [корневой README](../README.md),
-порядок демонстрации описан в [сценарии проверки](../docs/demo-guide.md).
+React-приложение включает кабинет клиента и рабочее место сотрудника банка. Полный запуск описан в [корневом README](../README.md), сценарии показа - в [demo-guide](../docs/demo-guide.md).
 
-Нужны Node.js 22.13+ и pnpm 11.25.0. После запуска backend на порту 8000:
+Нужны Node.js 22.13+ и pnpm 11.25.0. Сначала запустите backend на порту 8000, затем выполните команды из каталога `frontend`.
+
+Linux и macOS:
 
 ```sh
 npx --yes pnpm@11.25.0 install --frozen-lockfile
 VITE_USE_MOCKS=false VITE_API_URL=http://localhost:8000 npx --yes pnpm@11.25.0 dev --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-Откройте http://localhost:5173, пароль демо-аккаунтов возьмите из серверного .env. Обновление страницы сохраняет вход (токен в sessionStorage вкладки) и открытый экран (маршруты в адресе).
-Если VITE_USE_MOCKS не переопределён, .env.development включает самостоятельные заглушки.
-Конфигурация настоящего API и отличия заглушек описаны в [слое API](src/api/README.md),
-обзор экранов и ограничения - в [документации frontend](../docs/frontend.md).
+Windows PowerShell:
+
+```powershell
+npx --yes pnpm@11.25.0 install --frozen-lockfile
+$env:VITE_USE_MOCKS = "false"
+$env:VITE_API_URL = "http://localhost:8000"
+npx --yes pnpm@11.25.0 dev --host 127.0.0.1 --port 5173 --strictPort
+```
+
+Откройте http://localhost:5173. Пароль аккаунтов - `DEMO_PASSWORD` из серверного `.env`. После обновления страницы сохраняются вход и открытый экран, пока токен действителен.
+
+Без переопределения `VITE_USE_MOCKS` файл `.env.development` включает заглушки с паролем `demo`. Отличия этого режима описаны в [слое API](src/api/README.md), экраны - в [frontend.md](../docs/frontend.md).
+
+Проверки из каталога `frontend`:
 
 ```sh
 npx --yes pnpm@11.25.0 build

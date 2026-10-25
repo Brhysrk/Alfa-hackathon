@@ -1,129 +1,145 @@
-# Деплой демо на неделю
+# Развёртывание демо
 
-Данные синтетические, но у сайта один общий пароль (`DEMO_PASSWORD`) и нет ограничения попыток входа: ссылку и пароль
-давайте только жюри и команде.
+Для текущего показа используется компьютер команды с Docker Compose и туннелем Tuna. Для отдельного сервера подойдёт тот же Compose. Hugging Face Space запускает приложение одним контейнером с SQLite.
 
-| Вариант | Цена | Ссылка живёт | Компьютер включён | Когда выбирать |
-|---|---|---|---|---|
-| **A. Hugging Face Space** | нужен аккаунт с Docker Space (на бесплатном создание отвечает 402) | постоянная, `https://<логин>-<имя>.hf.space` | не нужен | если тариф позволяет |
-| **B. Свой компьютер + Tuna** | бесплатно | постоянная, `https://<поддомен>.a.tuna.free` | нужен всю неделю | основной, используется сейчас |
-| Свой компьютер + Cloudflare quick tunnel | бесплатно | пока работает процесс | нужен | соединение из России обрывается |
-| C. VPS с `docker compose` (Hetzner, Timeweb и т. п.) | от ~300 ₽/мес | постоянная | не нужен | если нужен PostgreSQL и сохранение заявок |
-| Pinggy (SSH-туннель) | бесплатно | адрес меняется каждый час | нужен | только для короткого показа |
+У всех демо-учёток общий пароль `DEMO_PASSWORD`, ограничения попыток входа нет. Ссылку и пароль передаём жюри и команде отдельно от репозитория.
 
-Vercel и Netlify подходят только для сайта без backend (режим заглушек), настоящего демо там нет.
+| Вариант | Что потребуется | Что определяет доступность |
+|---|---|---|
+| Компьютер + Tuna | Docker, аккаунт Tuna, бесплатный постоянный поддомен | Компьютер, Docker и туннель должны работать весь показ |
+| VPS + Compose | Сервер, домен и HTTPS | Доступность VPS; база хранится в томе PostgreSQL |
+| Hugging Face Docker Space | Аккаунт с доступом к вычислительным Spaces | Настройки оборудования и сна; локальная SQLite не имеет постоянного хранилища |
+| Cloudflare quick tunnel | Локальный стенд и `cloudflared` | Адрес действует до перезапуска процесса; доступность нужно проверить из сети жюри |
 
-## A. Hugging Face Space
+Условия хостингов проверялись 25 октября 2026 года. Перед новым развёртыванием сверьте их с документацией сервиса. Обычной статической публикации frontend недостаточно: приложению нужен Python backend и база.
 
-Контейнер один: nginx отдаёт сайт и передаёт `/api` в backend, база SQLite внутри контейнера. Образ проверен локально
-(`scripts/smoke.py` против порта 7860).
+## Компьютер + Tuna
 
-Нужны Python 3.12+ и Node.js 22.13+ (сайт собирается на вашем компьютере). Инструменты развёртывания и зависимости frontend:
+У Tuna есть бесплатный постоянный поддомен и туннели без ограничения времени. Для новых бесплатных постоянных адресов используется зона `a.tuna.free`; при первом заходе браузер может показать предупреждение. Это описано в [документации HTTP-туннелей](https://tuna.am/docs/tunnels/http/) и [заметке о смене адресов](https://tuna.am/blog/high-availability/).
+
+1. Скачайте клиент из [официального архива](https://releases.tuna.am/tuna/latest/tuna_windows_amd64.zip), распакуйте и выполните `tuna login`.
+2. Узнайте свой постоянный поддомен в кабинете Tuna или в выводе `tuna http 5173`. Для закреплённого адреса укажите его явно: `tuna http 5173 --subdomain=<поддомен>`.
+3. Из корня проекта создайте `.env`, если его ещё нет, и поднимите стенд:
+
+   ```powershell
+   python scripts/init_env.py
+   docker compose up --build -d --wait
+   curl.exe http://localhost:5173/api/health
+   ```
+
+Для длительного показа туннель можно запустить отдельным контейнером в сети Compose. Сохраните токен Tuna и поддомен в файле вне репозитория, например `E:\alfa\tools\tuna.env`:
+
+```dotenv
+TUNA_TOKEN=<токен из аккаунта Tuna>
+TUNA_SUBDOMAIN=<поддомен без зоны>
+```
+
+Узнайте имя сети командой `docker network ls`. Для стандартного проекта Compose оно имеет вид `<проект>_default`. Затем запустите туннель:
+
+```powershell
+docker run -d --name alfa-tuna --restart unless-stopped `
+  --network <проект>_default --env-file E:\alfa\tools\tuna.env `
+  yuccastream/tuna:latest http frontend:80 --inspect=false
+```
+
+У контейнеров стенда в `compose.yaml` политика перезапуска не задана. Чтобы они тоже запускались после перезапуска Docker, выполните:
+
+```powershell
+docker compose ps -q | ForEach-Object { docker update --restart unless-stopped $_ }
+```
+
+В Docker Desktop включите запуск при входе в систему. Если компьютер должен работать без присмотра, отключите сон от сети: `powercfg /change standby-timeout-ac 0`.
+
+Проверьте `https://<поддомен>.a.tuna.free/api/health`, затем пройдите [сценарий демонстрации](demo-guide.md). Если пересоздаёте сеть Compose, остановите и пересоздайте контейнер туннеля с той же командой. Сам `alfa-tuna` не управляется через `docker compose down`.
+
+## VPS с Docker Compose
+
+На сервере с Git, Python 3.12+ и Docker выполните команды из корневого README. В `.env` задайте `CORS_ORIGIN=https://<домен>`, затем запустите:
+
+```sh
+docker compose up --build -d --wait
+```
+
+Compose публикует frontend и API только на `127.0.0.1` сервера. Поставьте Caddy или nginx с HTTPS перед `127.0.0.1:5173`: frontend уже передаёт `/api` в backend. Для автозапуска контейнеров задайте политику перезапуска.
+
+Заявки хранятся в томе PostgreSQL и переживают обычный `docker compose down`. Миграции применяются при старте backend. Перед обновлением сохраните копию базы; `docker compose down -v` удаляет том со всеми заявками.
+
+## Hugging Face Space
+
+По [документации Hugging Face](https://huggingface.co/docs/huggingface_hub/main/guides/manage-spaces), Docker Space на `cpu-basic` требует подписку; без неё создание может вернуть HTTP 402. Для платного оборудования действуют отдельные требования к оплате. Проверьте доступ своего аккаунта перед загрузкой.
+
+В одном контейнере работают nginx и backend: nginx отдаёт сайт и передаёт `/api`, SQLite хранится в файловой системе контейнера. Нужны Python 3.12+ и Node.js 22.13+, поскольку frontend собирается локально.
+
+Из корня проекта:
 
 ```powershell
 python -m pip install -r deploy/requirements.txt
 cd frontend
 npx --yes pnpm@11.25.0 install --frozen-lockfile
 cd ..
-```
-
-**Быстрый путь:** `hf auth login` (токен с правом записи), затем команда создаст Space, задаст секреты, соберёт и загрузит
-образ. Пароль демо-учёток сохранится в `build/space-credentials.txt`, в вывод не печатается; `--private` закрывает Space,
-`--code-only` обновляет код без смены пароля:
-
-```powershell
+hf auth login
 python scripts/deploy_space.py
 ```
 
-Те же шаги вручную:
+Нужен токен Hugging Face с правом записи. Скрипт собирает каталог `build/space`, создаёт Space, задаёт секреты и загружает файлы. Docker-образ после загрузки собирает Hugging Face.
 
-1. Токен с правом записи (Settings → Access Tokens → Write) и вход:
-   ```powershell
-   hf auth login
-   ```
-2. Создать Space (имя любое):
+Если `DEMO_PASSWORD` задан в окружении процесса, скрипт использует его. Иначе генерирует пароль и сохраняет в `build/space-credentials.txt`, не печатая в консоль. Обычный повторный запуск также меняет `SECRET_KEY`. Для обновления кода без смены секретов используйте `python scripts/deploy_space.py --code-only`.
+
+Параметр `--private` создаёт закрытый Space: по одной ссылке жюри его не откроет без прав доступа. Для показа без входа в Hugging Face нужен публичный Space; пароль демо-учёток при этом остаётся секретом.
+
+### Ручная загрузка
+
+1. Создайте Docker Space в кабинете Hugging Face или через CLI:
+
    ```powershell
    hf repo create <логин>/alfa-credit --repo-type space --space-sdk docker
    ```
-3. Задать секреты: сайт Space → Settings → Variables and secrets → New secret:
-   - `DEMO_PASSWORD`: не короче 12 символов (его получит жюри);
-   - `SECRET_KEY`: 32+ случайных символа (`python -c "import secrets; print(secrets.token_hex(32))"`).
-   Без `DEMO_PASSWORD` контейнер не стартует и пишет почему.
-4. Собрать и выложить из корня репозитория:
+
+2. В Settings → Variables and secrets добавьте секреты `DEMO_PASSWORD` (от 12 символов) и `SECRET_KEY` (от 32 символов). Случайный ключ можно получить командой `python -c "import secrets; print(secrets.token_hex(32))"`.
+3. После установки зависимостей frontend выполните из корня проекта:
+
    ```powershell
-   cd frontend; npx --yes pnpm@11.25.0 install --frozen-lockfile; cd ..
    python scripts/build_space.py
    hf upload <логин>/alfa-credit build/space . --repo-type space
    ```
-   `build_space.py` кладёт в `build/space` backend, модель, данные, собранный сайт и конфиги; секретов там нет.
-5. Сборка на стороне HF идёт 3-6 минут (вкладка Logs), затем открывается `https://<логин>-alfa-credit.hf.space`.
 
-**Проверка** (подставьте адрес и пароль):
-```powershell
-curl https://<логин>-alfa-credit.hf.space/api/health          # {"status":"ok","database":"ok"}
-$env:API_URL="https://<логин>-alfa-credit.hf.space/api"; $env:DEMO_PASSWORD="<пароль>"
-python scripts/smoke.py                                         # Smoke passed ...
-```
-Затем в браузере по [demo-guide.md](demo-guide.md): вход `demo01@alfa-demo.test`, заявка, F5, вход `manager01@alfa-demo.test`.
+4. Дождитесь готовности в Logs и откройте адрес приложения из кабинета Space. Обычно он имеет вид `https://<логин>-alfa-credit.hf.space`. Продолжительность сборки зависит от сервиса.
 
-**Что учесть**
+`build_space.py` копирует backend, модель, синтетические данные, конфигурацию контейнера и собирает frontend. Корневой `.env` и файл с паролем в каталог загрузки не попадают.
 
-- Бесплатный Space засыпает после 48 часов без заходов и просыпается за 30-60 секунд. Чтобы не засыпал, заведите монитор
-  (например, UptimeRobot) на `https://<логин>-alfa-credit.hf.space/api/health` каждые 30 минут.
-- База внутри контейнера: при перезапуске, пересборке и пробуждении заявки пропадают, демо-учётки остаются. Не обновляйте Space во время показа.
-- Space должен быть публичным, иначе жюри не откроет ссылку: код и синтетические данные публичны, пароль и ключ лежат в секретах.
-- Создание Docker Space отвечает 402 на аккаунте без нужного тарифа: используйте вариант B или C.
-- Если `hf upload` или сборка не проходят, отключите VPN и повторите.
+### Хранение и сон
 
-Обновление: `python scripts/build_space.py` и снова `hf upload`; Space пересоберётся сам.
+SQLite этой поставки лежит на непостоянном диске: после пересоздания среды данные могут исчезнуть. Такая база не подходит для долговременного хранения заявок. Подробнее - [хранение данных в Spaces](https://huggingface.co/docs/hub/spaces-storage).
 
-## B. Компьютер + Tuna
+Оборудование `cpu-basic` засыпает после периода бездействия; настройки сна зависят от оборудования. Перед показом откройте приложение и дождитесь запуска. На постоянную доступность без проверки рассчитывать не стоит; условия описаны в [документации оборудования](https://huggingface.co/docs/hub/spaces-gpus).
 
-[Tuna](https://tuna.am/docs/tunnels/http/) - российский сервис туннелей. На бесплатном тарифе у аккаунта один постоянный
-поддомен, время работы не ограничено; при первом заходе браузер один раз показывает предупреждение «сайт открыт через tuna».
-
-1. Скачать `tuna.exe` (https://releases.tuna.am/tuna/latest/tuna_windows_amd64.zip) и войти: `tuna login`.
-2. Узнать свой поддомен: `tuna http 5173` пишет строку `Your permanent free domain: <поддомен>.a.tuna.free`.
-3. Запустить туннель контейнером рядом со стендом, чтобы он поднимался сам после перезагрузки (токен из `tuna login`
-   положить в файл `tuna.env` вне репозитория: `TUNA_TOKEN=...` и `TUNA_SUBDOMAIN=<поддомен>`):
-   ```powershell
-   docker compose up --build -d --wait
-   docker run -d --name alfa-tuna --restart unless-stopped --network <проект>_default --env-file tuna.env `
-     yuccastream/tuna:latest http frontend:80 --inspect=false
-   ```
-   Контейнерам стенда тоже нужен автоперезапуск: `docker update --restart unless-stopped <имена>`. В Docker Desktop
-   включите «Start Docker Desktop when you sign in», сон отключите: `powercfg /change standby-timeout-ac 0`.
-4. Проверка: `curl https://<поддомен>.a.tuna.free/api/health`, затем `scripts/smoke.py` с этим `API_URL` и сброс базы
-   (`docker compose down -v`, перед этим `docker network disconnect <проект>_default alfa-tuna`), чтобы жюри начинало с чистого листа.
+Для обновления выполните `build_space.py` и `hf upload` повторно либо используйте `deploy_space.py --code-only`. Во время показа обновление лучше отложить: Space пересобирается.
 
 ## Cloudflare quick tunnel
 
-Адрес `https://<случайное>.trycloudflare.com` живёт, пока работает `cloudflared`; аккаунт не нужен. Из России соединение
-с Cloudflare регулярно обрывается (ошибка 1033), поэтому этот вариант запасной.
+Запасной вариант без аккаунта: `cloudflared` выдаёт временный адрес `https://<случайное>.trycloudflare.com`. При новом запуске адрес меняется.
+
+При уже запущенном стенде:
 
 ```powershell
-python scripts/init_env.py                # только если нет .env; пароль появится в DEMO_PASSWORD
-docker compose up --build -d --wait
-curl http://localhost:5173/api/health     # {"status":"ok","database":"ok"}
+curl.exe http://localhost:5173/api/health
 cloudflared tunnel --no-autoupdate --protocol http2 --url http://localhost:5173
 ```
-Адрес появится в выводе (строка с `trycloudflare.com`), окно не закрывайте. `--protocol http2` нужен за VPN: QUIC (UDP) часто
-режется. Проверка: `curl <адрес>/api/health`, затем вход в браузере. Чтобы работало без вас: отключите сон
-(`powercfg /change standby-timeout-ac 0`), запустите `cloudflared` через «Планировщик заданий» и проверяйте адрес утром и
-вечером. Заявки лежат в томе PostgreSQL и переживают перезапуск; остановка: `docker compose down` (без `-v`).
 
-После каждого перезапуска `cloudflared` адрес новый; постоянный адрес даёт именованный туннель (аккаунт Cloudflare и свой домен).
+Адрес появится в выводе; процесс должен работать всё время показа. Вариант с HTTP/2 помогает в сетях, где недоступен QUIC, но не гарантирует доступ к сайту. Cloudflare [сообщал об ограничениях со стороны российских провайдеров](https://blog.cloudflare.com/russian-internet-users-are-unable-to-access-the-open-internet/), поэтому проверьте ссылку из сети, которой будет пользоваться жюри.
 
-## C. VPS
+## Проверка после развёртывания
 
-На сервере с Docker: клонировать репозиторий, `python3 scripts/init_env.py`, задать `CORS_ORIGIN=https://<домен>` в `.env`,
-`docker compose up --build -d --wait`, поставить HTTPS (Caddy или nginx + Let's Encrypt) перед портом 5173. Схему существующей
-базы обновляют миграции при старте, но `down -v` удаляет том: перед обновлением сделайте копию. `scripts/smoke_docker.sh`
-проверяет сборку на чистой базе.
+Сначала запросите `/api/health`, затем войдите клиентом и сотрудником по [demo-guide](demo-guide.md). Обновите страницу открытой заявки и убедитесь, что на экранах нет плашки «Режим заглушек».
 
-## Чек-лист после выкладки
+Для сквозного HTTP-прогона на подготовленном демо-стенде:
 
-1. `/api/health` отвечает `ok`.
-2. `scripts/smoke.py` с `API_URL` выложенного адреса проходит (пересоздаёт заявки демо-клиентов).
-3. Вход клиентом и сотрудником, F5 на экране заявки, на экране входа и в кабинетах нет плашки «Режим заглушек».
-4. Пароль и `.env` не попали в репозиторий (`git status` чистый, `.env` в `.gitignore`).
+```powershell
+$env:API_URL = "https://<адрес>/api"
+$env:DEMO_PASSWORD = "<пароль демо-учёток>"
+python scripts/smoke.py
+```
+
+Прогон создаёт заявки и выдаёт демо-кредиты, поэтому расходует лимиты персонажей. Если нужен повтор с теми же исходами, используйте отдельную чистую базу. Не сбрасывайте общий стенд, пока им пользуются другие участники.
+
+Убедитесь, что секреты не добавлены в git: `.env` должен быть исключён через `.gitignore`. Фактический состав изменений смотрите в `git status`; один только чистый статус не проверяет историю репозитория.
