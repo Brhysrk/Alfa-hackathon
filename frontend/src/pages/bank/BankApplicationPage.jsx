@@ -1,19 +1,20 @@
 import { useEffect, useState } from 'react';
-import { bankGetApplication, bankDecide, fieldErrors, USE_MOCKS } from '../../api/client';
+import { bankGetApplication, bankDecide, fieldErrors } from '../../api/client';
 import { STAGES, statusLabel } from '../../api/statuses';
 import StatusBadge, { GradeBadge } from '../../components/StatusBadge';
 import { formatDateTime, formatMonths, formatRate, formatRub, formatTime, monthlyPayment } from '../../utils/format';
 
 const POLL_MS = 3000;
 
-// Подписи и проверки для полей обогащения. Незнакомые поля показываются как есть.
+// Подписи и проверки для полей обогащения (docs/bank-api.md, раздел «Карточка»).
+// [подпись, формат, риск?]. Незнакомые поля показываются как есть.
 const SOURCES = [
   {
     key: 'egrul',
     title: 'ЕГРЮЛ / ЕГРИП',
     fields: {
-      status: ['Статус', (v) => ({ active: 'Действующая', liquidating: 'В процессе ликвидации' })[v] || v, (v) => !['active', 'Действует'].includes(v)],
-      registered_at: ['Дата регистрации', (v) => new Date(v).toLocaleDateString('ru-RU'), (v) => monthsSince(v) < 6],
+      status: ['Статус', (v) => v, (v) => v !== 'Действует'],
+      registered_at: ['Дата регистрации', (v) => new Date(v).toLocaleDateString('ru-RU'), (v) => monthsSince(v) < 12],
       okved: ['Основной ОКВЭД'],
       region: ['Регион'],
       liquidation: ['Ликвидация', (v) => (v ? 'Да' : 'Нет'), (v) => v === true],
@@ -21,9 +22,9 @@ const SOURCES = [
   },
   {
     key: 'fns',
-    title: 'ФНС «Прозрачный бизнес»',
+    title: 'ФНС',
     fields: {
-      revenue_last_year: ['Выручка за год', formatRub],
+      revenue_last_year: ['Выручка за прошлый год', formatRub],
       tax_debt: ['Налоговая задолженность', formatRub, (v) => Number(v) > 0],
       employees: ['Сотрудников'],
     },
@@ -34,25 +35,31 @@ const SOURCES = [
     fields: {
       active_loans: ['Действующих кредитов'],
       overdue_days_max: ['Макс. просрочка, дней', (v) => v, (v) => Number(v) > 0],
-      requests_30d: ['Запросов за 30 дней', (v) => v, (v) => Number(v) >= 5],
+      requests_30d: ['Запросов за 30 дней', (v) => v, (v) => Number(v) >= 3],
     },
   },
 ];
 
-// Поля, которые сотрудник может запросить у клиента. Настоящий бэк принимает три вида дозапроса:
-// подтверждение выписки, подтверждение отчётности и уточнённую выручку.
-const REAL_INFO_FIELDS = [
+// Признаки скоркарты (scoring.points) человеческими словами.
+const FEATURES = {
+  account_margin: 'Чистый приток по счёту',
+  turnover_cv: 'Стабильность оборотов',
+  tax_debt_amount: 'Налоговая задолженность',
+  dpd30_count: 'Просрочки 30+ дней',
+  business_age_years: 'Возраст бизнеса',
+  pti: 'Платёжная нагрузка (PTI)',
+  arbitration_cases: 'Арбитражные дела',
+  log_revenue_12m: 'Оборот за 12 месяцев',
+  equity_ratio: 'Доля собственного капитала',
+  inquiries_30d: 'Запросы КИ за 30 дней',
+};
+
+// Что сотрудник может запросить у клиента. Бэк v0.4 принимает только эти три ключа.
+const INFO_FIELDS = [
   { key: 'has_bank_statement', label: 'Выписка по расчётному счёту за 12 месяцев', type: 'boolean' },
   { key: 'has_financial_statements', label: 'Бухгалтерская отчётность', type: 'boolean' },
   { key: 'declared_revenue', label: 'Уточнённая годовая выручка, ₽', type: 'number' },
 ];
-const MOCK_INFO_FIELDS = [
-  { key: 'monthly_revenue', label: 'Средняя выручка в месяц, ₽', type: 'number' },
-  { key: 'bank_statement', label: 'Выписка по расчётному счёту за 6 месяцев', type: 'file' },
-  { key: 'collateral', label: 'Описание залога или поручителя', type: 'text' },
-  { key: 'contracts', label: 'Договоры с крупными покупателями', type: 'file' },
-];
-const INFO_FIELDS = USE_MOCKS ? MOCK_INFO_FIELDS : REAL_INFO_FIELDS;
 
 const OUTCOMES = [
   { key: 'approved', label: 'Одобрить' },
@@ -63,10 +70,10 @@ const OUTCOMES = [
 
 // Шаблоны причин для клиента: сотрудник правит их под конкретную заявку.
 const REASON_TEMPLATES = {
-  approved: 'Стабильная выручка и отсутствие просрочек позволяют одобрить кредит',
-  counter_offer: 'Кредитная история пока небольшая, поэтому можем выдать меньшую сумму на больший срок',
-  info_requested: 'Чтобы принять решение, нам нужно подтвердить выручку',
-  rejected: 'Финансовые показатели пока не позволяют выдать кредит на этих условиях',
+  approved: 'Сведения о компании проверены кредитным специалистом',
+  counter_offer: 'После проверки можем предложить меньшую сумму, чтобы платёж был посильным для бизнеса',
+  info_requested: 'Чтобы принять решение, нам нужно подтвердить сведения о компании',
+  rejected: 'После проверки финансовые показатели пока не позволяют выдать кредит',
 };
 
 // Карточка заявки для сотрудника банка.
@@ -119,8 +126,8 @@ export default function BankApplicationPage({ id, products = {}, onBack }) {
         <StatusBadge status={app.status} bank />
       </div>
       <p className="mt-1 text-alfa-gray-500">
-        Заявка {app.id} · ИНН {app.client?.inn || app.inn} · {app.client?.type === 'IP' ? 'ИП' : 'ООО'} · создана{' '}
-        {formatDateTime(app.created_at)}
+        Заявка № {String(app.id).slice(0, 8).toUpperCase()} · ИНН {app.client?.inn || app.inn} ·{' '}
+        {app.client?.type === 'IP' ? 'ИП' : 'ООО'} · создана {formatDateTime(app.created_at)}
       </p>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_400px] items-start">
@@ -135,38 +142,7 @@ export default function BankApplicationPage({ id, products = {}, onBack }) {
           </Card>
 
           <Card title="Скоринг">
-            {app.scoring ? (
-              <>
-                <div className="flex flex-wrap items-center gap-6">
-                  <div className="flex items-center gap-3">
-                    <GradeBadge grade={app.scoring.grade} />
-                    <span className="text-alfa-gray-500">грейд</span>
-                  </div>
-                  <Big label="Балл" value={app.scoring.score} />
-                  <Big label="Вероятность дефолта (PD)" value={`${(Number(app.scoring.pd) * 100).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} %`} />
-                  {app.scoring.model_version && <Big label="Модель" value={app.scoring.model_version} small />}
-                </div>
-                {app.scoring.reasons?.length > 0 && (
-                  <>
-                    <h3 className="mt-5 text-sm font-semibold text-alfa-gray-500">Факторы оценки</h3>
-                    <ul className="mt-2 space-y-1">
-                      {app.scoring.reasons.map((r) => (
-                        <li key={r} className="flex gap-2">
-                          <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-alfa-black" />
-                          {r}
-                        </li>
-                      ))}
-                    </ul>
-                  </>
-                )}
-              </>
-            ) : (
-              <p className="text-alfa-gray-500">
-                {app.history?.some((h) => h.status === 'stop_factor')
-                  ? 'Скоринг не проводился: сработал стоп-фактор.'
-                  : 'Скоринг ещё не рассчитан.'}
-              </p>
-            )}
+            {app.scoring ? <Scoring scoring={app.scoring} /> : <p className="text-alfa-gray-500">Скоринг ещё не рассчитан.</p>}
           </Card>
 
           <Card title="Данные из внешних источников">
@@ -179,29 +155,34 @@ export default function BankApplicationPage({ id, products = {}, onBack }) {
             ) : (
               <p className="text-alfa-gray-500">Данные ещё не получены.</p>
             )}
+            <p className="mt-3 text-xs text-alfa-gray-500">Синтетические данные демо, внешние реестры не вызываются.</p>
           </Card>
 
-          {app.info_answers && (
-            <Card title="Ответ клиента на дозапрос">
-              <dl className="space-y-2">
-                {Object.entries(app.info_answers).map(([key, value]) => (
-                  <div key={key} className="flex justify-between gap-4">
-                    <dt className="text-alfa-gray-500">{INFO_FIELDS.find((f) => f.key === key)?.label || key}</dt>
-                    <dd className="font-semibold text-right">
-                      {key === 'monthly_revenue' ? formatRub(value) : String(value || '—')}
-                    </dd>
-                  </div>
+          {app.reviews?.length > 0 && (
+            <Card title="Журнал решений сотрудников">
+              <ul className="space-y-3">
+                {app.reviews.map((r) => (
+                  <li key={r.evaluation_id} className="rounded-2xl bg-alfa-gray-50 p-4">
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                      <StatusBadge status={r.outcome} bank />
+                      <span className="text-alfa-gray-500">
+                        {r.employee_id} · {formatDateTime(r.created_at)}
+                      </span>
+                    </div>
+                    <p className="mt-2">{r.comment}</p>
+                  </li>
                 ))}
-              </dl>
+              </ul>
+              <p className="mt-3 text-xs text-alfa-gray-500">Клиент этот журнал не видит.</p>
             </Card>
           )}
 
           <Card title="История">
             <ul className="space-y-2 text-sm">
-              {(app.history || []).map((h, i) => (
+              {(app.events || []).map((e, i) => (
                 <li key={i} className="flex gap-3">
-                  <span className="shrink-0 w-20 text-alfa-gray-500 tabular-nums">{formatTime(h.at)}</span>
-                  <span>{h.comment || STAGES[h.status] || statusLabel(h.status)}</span>
+                  <span className="shrink-0 w-20 text-alfa-gray-500 tabular-nums">{formatTime(e.created_at)}</span>
+                  <span>{STAGES[e.status] || statusLabel(e.status)}</span>
                 </li>
               ))}
             </ul>
@@ -210,7 +191,7 @@ export default function BankApplicationPage({ id, products = {}, onBack }) {
 
         <aside className="min-w-0 lg:sticky lg:top-6">
           {app.status === 'manual_review' ? (
-            <DecisionForm app={app} product={product} onDecided={setApp} />
+            <DecisionForm key={app.id} app={app} product={product} onDecided={setApp} />
           ) : (
             <DecisionSummary app={app} />
           )}
@@ -220,16 +201,90 @@ export default function BankApplicationPage({ id, products = {}, onBack }) {
   );
 }
 
+// --- Скоринг ---
+
+function Scoring({ scoring }) {
+  const points = Object.entries(scoring.points || {});
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-6">
+        <div className="flex items-center gap-3">
+          <GradeBadge grade={scoring.grade} />
+          <span className="text-alfa-gray-500">{scoring.grade_name || 'грейд'}</span>
+        </div>
+        <Big label="Балл" value={scoring.score} />
+        <Big
+          label="Вероятность дефолта (PD)"
+          value={`${(Number(scoring.pd) * 100).toLocaleString('ru-RU', { maximumFractionDigits: 2 })} %`}
+        />
+        {scoring.model_version && <Big label="Модель" value={scoring.model_version} small />}
+      </div>
+
+      {scoring.reasons?.length > 0 && (
+        <>
+          <h3 className="mt-5 text-sm font-semibold text-alfa-gray-500">Что снизило оценку</h3>
+          <ul className="mt-2 space-y-2">
+            {scoring.reasons.map((r, i) => (
+              <li key={i} className="flex gap-2">
+                <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-alfa-black" />
+                <span>
+                  {typeof r === 'string' ? r : r.text}
+                  {r.detail && <span className="block text-sm text-alfa-gray-500">{r.detail}</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {points.length > 0 && (
+        <details className="mt-5">
+          <summary className="cursor-pointer text-sm font-medium text-alfa-gray-500 hover:text-ink">
+            Баллы по факторам скоркарты
+          </summary>
+          <table className="mt-3 w-full text-sm">
+            <thead className="text-alfa-gray-500">
+              <tr>
+                <th className="py-1 text-left font-medium">Фактор</th>
+                <th className="py-1 text-left font-medium">Значение</th>
+                <th className="py-1 text-right font-medium">Баллы</th>
+              </tr>
+            </thead>
+            <tbody>
+              {points.map(([key, p]) => {
+                const low = p.points < p.avg_points;
+                return (
+                  <tr key={key} className="border-t border-alfa-gray-100">
+                    <td className="py-2 pr-3">{FEATURES[key] || key}</td>
+                    <td className="py-2 pr-3 text-alfa-gray-500">{p.bin}</td>
+                    <td className={`py-2 text-right tabular-nums whitespace-nowrap ${low ? 'text-alfa-red-dark' : ''}`}>
+                      {p.points} из {p.max_points}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <p className="mt-2 text-xs text-alfa-gray-500">Красным отмечены факторы ниже среднего по выборке.</p>
+        </details>
+      )}
+    </>
+  );
+}
+
 // --- Панель решения ---
 
+// Правила бэка (docs/bank-api.md, «Решение»): одобрение только на запрошенных условиях по базовой ставке
+// продукта; встречное меняет хотя бы одно условие, сумма не больше запрошенной, ставка в диапазоне продукта.
 function DecisionForm({ app, product, onDecided }) {
   const requested = Number(app.amount);
+  const baseRate = product?.base_rate ?? null;
   const [outcome, setOutcome] = useState('approved');
   const [amount, setAmount] = useState(requested);
   const [term, setTerm] = useState(app.term_months);
-  const [rate, setRate] = useState(defaultRate(product, app.scoring?.grade));
+  const [rate, setRate] = useState(baseRate);
   const [infoKeys, setInfoKeys] = useState([INFO_FIELDS[0].key]);
-  const [infoMessage, setInfoMessage] = useState('Уточните, пожалуйста, данные о выручке');
+  const [infoMessage, setInfoMessage] = useState('Подтвердите, пожалуйста, сведения о компании');
   const [reasons, setReasons] = useState(REASON_TEMPLATES.approved);
   const [comment, setComment] = useState('');
   const [errors, setErrors] = useState({});
@@ -240,33 +295,59 @@ function DecisionForm({ app, product, onDecided }) {
     setOutcome(key);
     setReasons(REASON_TEMPLATES[key]);
     setErrors({});
+    setFormError('');
     if (key === 'counter_offer') {
-      // Подсказка для встречного: 60 % суммы, срок на полгода больше.
-      setAmount(Math.max(Number(product?.min_amount || 0), Math.floor((requested * 0.6) / 50000) * 50000));
-      setTerm(Math.min(product?.max_term_months || 60, app.term_months + 6));
-      setRate(clampRate(product, defaultRate(product, app.scoring?.grade) + 1));
-    } else if (key === 'approved') {
+      // Подсказка для встречного: 60 % запрошенной суммы на тех же условиях.
+      const min = Number(product?.min_amount || 0);
+      setAmount(Math.max(min, Math.floor((requested * 0.6) / 50000) * 50000));
+      setTerm(app.term_months);
+      setRate(baseRate);
+    } else {
       setAmount(requested);
       setTerm(app.term_months);
-      setRate(defaultRate(product, app.scoring?.grade));
+      setRate(baseRate);
     }
   }
 
   const withTerms = outcome === 'approved' || outcome === 'counter_offer';
-  const payment = withTerms ? monthlyPayment(amount, rate, term) : null;
+  const payment = withTerms ? monthlyPayment(amount, Number(rate), term) : null;
+
+  function validate() {
+    const e = {};
+    if (!reasons.trim()) e.reasons = 'Напишите хотя бы одну причину для клиента';
+    if (!comment.trim()) e.comment = 'Напишите комментарий: он сохраняется в журнале решений';
+    if (outcome === 'counter_offer' && product) {
+      if (amount > requested) e.approved_amount = 'Не больше запрошенной суммы';
+      else if (amount < Number(product.min_amount)) e.approved_amount = `Не меньше ${formatRub(product.min_amount)}`;
+      if (term < product.min_term_months || term > product.max_term_months) {
+        e.term_months = `От ${product.min_term_months} до ${product.max_term_months}`;
+      }
+      if (Number(rate) < product.rate_from || Number(rate) > product.rate_to) {
+        e.rate = `От ${formatRate(product.rate_from)} до ${formatRate(product.rate_to)}`;
+      }
+      if (amount === requested && term === app.term_months && Number(rate) === baseRate) {
+        e.approved_amount = 'Измените хотя бы одно условие или выберите «Одобрить»';
+      }
+    }
+    if (outcome === 'info_requested') {
+      if (!infoKeys.length) e.info_request = 'Выберите, что запросить';
+      if (!infoMessage.trim()) e.info_message = 'Напишите сообщение клиенту';
+    }
+    return e;
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
     setFormError('');
+    const localErrors = validate();
+    setErrors(localErrors);
+    if (Object.keys(localErrors).length) return;
+
     const body = {
       outcome,
       reasons: reasons.split('\n').map((r) => r.trim()).filter(Boolean),
-      comment: comment.trim() || null,
+      comment: comment.trim(),
     };
-    if (!body.comment) {
-      setErrors({ comment: 'Напишите комментарий: он сохраняется в истории проверок' });
-      return;
-    }
     if (withTerms) {
       body.approved_amount = Number(amount).toFixed(2);
       body.term_months = Number(term);
@@ -275,7 +356,7 @@ function DecisionForm({ app, product, onDecided }) {
     if (outcome === 'info_requested') {
       body.info_request = {
         message: infoMessage.trim(),
-        fields: INFO_FIELDS.filter((f) => infoKeys.includes(f.key)).map((f) => ({ ...f, required: f.type !== 'file' })),
+        fields: INFO_FIELDS.filter((f) => infoKeys.includes(f.key)).map((f) => ({ ...f, required: true })),
       };
     }
     setLoading(true);
@@ -283,7 +364,7 @@ function DecisionForm({ app, product, onDecided }) {
       onDecided(await bankDecide(app.id, body));
     } catch (e) {
       setErrors(fieldErrors(e));
-      setFormError(e.message);
+      setFormError(e.status === 409 ? 'По заявке уже приняли решение. Обновите карточку.' : e.message);
     } finally {
       setLoading(false);
     }
@@ -314,7 +395,22 @@ function DecisionForm({ app, product, onDecided }) {
         ))}
       </div>
 
-      {withTerms && (
+      {outcome === 'approved' && (
+        <div className="mt-5 rounded-xl bg-alfa-gray-50 px-4 py-3">
+          <dl className="grid grid-cols-2 gap-3">
+            <Big label="Сумма" value={formatRub(requested)} small />
+            <Big label="Срок" value={formatMonths(app.term_months)} small />
+            <Big label="Ставка" value={formatRate(baseRate)} small />
+            <Big label="Платёж" value={formatRub(payment)} small />
+          </dl>
+          <p className="mt-3 text-xs text-alfa-gray-500">
+            Одобрение выдаётся на условиях клиента по базовой ставке продукта. Чтобы изменить условия, выберите
+            «Встречное».
+          </p>
+        </div>
+      )}
+
+      {outcome === 'counter_offer' && (
         <div className="mt-5 space-y-3">
           <NumberField label="Сумма, ₽" value={amount} onChange={setAmount} error={errors.approved_amount} grouped />
           <div className="grid grid-cols-2 gap-3">
@@ -323,11 +419,10 @@ function DecisionForm({ app, product, onDecided }) {
           </div>
           <p className="rounded-xl bg-alfa-gray-50 px-4 py-3 text-sm">
             Платёж в месяц: <span className="font-semibold">{formatRub(payment)}</span>
-            {outcome === 'counter_offer' && (
-              <span className="block text-alfa-gray-500">
-                Клиент просил {formatRub(requested)} на {formatMonths(app.term_months)}
-              </span>
-            )}
+            <span className="block text-alfa-gray-500">
+              Клиент просил {formatRub(requested)} на {formatMonths(app.term_months)}
+              {product && `. Ставка продукта ${formatRate(product.rate_from)}–${formatRate(product.rate_to)}`}
+            </span>
           </p>
         </div>
       )}
@@ -349,7 +444,13 @@ function DecisionForm({ app, product, onDecided }) {
             </label>
           ))}
           {errors.info_request && <p className="text-sm text-alfa-red-dark">{errors.info_request}</p>}
-          <TextArea label="Сообщение клиенту" value={infoMessage} onChange={setInfoMessage} rows={2} />
+          <TextArea
+            label="Сообщение клиенту"
+            value={infoMessage}
+            onChange={setInfoMessage}
+            rows={2}
+            error={errors.info_message}
+          />
         </div>
       )}
 
@@ -364,7 +465,13 @@ function DecisionForm({ app, product, onDecided }) {
         <p className="mt-1 text-xs text-alfa-gray-500">Пишите простым языком, без банковских терминов.</p>
       </div>
       <div className="mt-4">
-        <TextArea label="Внутренний комментарий, обязательно (клиент не видит)" value={comment} onChange={setComment} rows={2} error={errors.comment} />
+        <TextArea
+          label="Внутренний комментарий, обязательно (клиент не видит)"
+          value={comment}
+          onChange={setComment}
+          rows={2}
+          error={errors.comment}
+        />
       </div>
 
       {formError && (
@@ -386,18 +493,20 @@ function DecisionForm({ app, product, onDecided }) {
 
 function DecisionSummary({ app }) {
   const d = app.decision;
-  const byOfficer = d?.source === 'bank' || app.history?.some((h) => h.comment === 'Решение принял кредитный специалист');
   return (
     <section className="rounded-3xl bg-surface p-6">
       <h2 className="text-lg font-bold">Решение</h2>
       {!d ? (
         <p className="mt-2 text-alfa-gray-500">
-          Заявка в автоматической обработке. Если скоринг окажется пограничным, она придёт к вам на ручной разбор.
+          {app.status === 'draft'
+            ? 'Клиент ещё не отправил заявку.'
+            : 'Решения пока нет. Если оценка окажется пограничной, заявка придёт к вам на ручной разбор.'}
         </p>
       ) : (
         <>
           <p className="mt-1 text-sm text-alfa-gray-500">
-            {byOfficer ? 'Принял кредитный специалист' : 'Принято автоматически по правилам'}
+            {d.source === 'bank' ? 'Принял кредитный специалист' : 'Принято автоматически по правилам'}
+            {d.policy_version && ` · ${d.manual_policy_version || d.policy_version}`}
           </p>
           <div className="mt-4">
             <StatusBadge status={d.outcome} bank />
@@ -414,17 +523,21 @@ function DecisionSummary({ app }) {
             <>
               <h3 className="mt-4 text-sm font-semibold text-alfa-gray-500">Причины для клиента</h3>
               <ul className="mt-1 space-y-1 text-sm">
-                {d.reasons.map((r) => (
-                  <li key={r}>• {r}</li>
+                {d.reasons.map((r, i) => (
+                  <li key={i}>• {r}</li>
                 ))}
               </ul>
             </>
           )}
-          {app.bank_comment && (
-            <p className="mt-4 rounded-xl bg-alfa-gray-50 px-4 py-3 text-sm">
-              <span className="font-semibold">Комментарий: </span>
-              {app.bank_comment}
-            </p>
+          {d.info_request && (
+            <>
+              <h3 className="mt-4 text-sm font-semibold text-alfa-gray-500">Запрошено у клиента</h3>
+              <ul className="mt-1 space-y-1 text-sm">
+                {d.info_request.fields.map((f) => (
+                  <li key={f.key}>• {f.label}</li>
+                ))}
+              </ul>
+            </>
           )}
           <p className="mt-4 text-sm text-alfa-gray-500">Сейчас у клиента: {statusLabel(app.status).toLowerCase()}</p>
         </>
@@ -523,22 +636,6 @@ function TextArea({ label, value, onChange, rows = 3, error }) {
 }
 
 // --- Вспомогательное ---
-
-// Ставка по умолчанию. Настоящий бэк считает «одобрение» только на исходных условиях, то есть по базовой
-// ставке продукта (середина диапазона); любые изменения оформляются встречным предложением.
-function defaultRate(product, grade) {
-  if (!USE_MOCKS && product?.rate_to != null) return (Number(product.rate_from) + Number(product.rate_to)) / 2;
-  const base = Number(product?.rate_from ?? 18);
-  const extra = { A: 0.5, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6 }[grade] ?? 2;
-  return Math.round((base + extra) * 10) / 10;
-}
-
-// Ставка не выходит за диапазон продукта, иначе бэк отклонит решение.
-function clampRate(product, rate) {
-  const lo = Number(product?.rate_from ?? rate);
-  const hi = Number(product?.rate_to ?? rate);
-  return Math.min(hi, Math.max(lo, rate));
-}
 
 function monthsSince(dateStr) {
   const d = new Date(dateStr);

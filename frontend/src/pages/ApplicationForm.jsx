@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { createApplication, submitApplication, fieldErrors, getMyCompany, sameProduct, USE_MOCKS } from '../api/client';
+import { createApplication, submitApplication, fieldErrors, getCompany, getMyCompany, sameProduct } from '../api/client';
 
-// Если бэк не прислал лимиты продукта (пока он отдаёт только id и name), берём общие.
+// Если в каталоге нет лимитов продукта, берём общие.
 const DEFAULT_LIMITS = { minAmount: 100000, maxAmount: 30000000, minTerm: 3, maxTerm: 60 };
 // Шаблоны цели, если у продукта нет своего списка.
 const DEFAULT_PURPOSES = ['Закупка товара', 'Пополнение оборотных средств', 'Зарплата сотрудникам', 'Покупка оборудования'];
@@ -28,8 +28,10 @@ export default function ApplicationForm({ product, purpose: initialPurpose, onBa
   const [loading, setLoading] = useState(false);
   // Черновик, который уже создан на сервере. Нужен, чтобы после ошибки 503 отправить его повторно.
   const [draft, setDraft] = useState(null);
-  // Демо-компания текущего клиента (только с настоящим бэком): ИНН и её типовая заявка.
+  // Демо-компания текущего клиента: ИНН и её типовая заявка.
   const [company, setCompany] = useState(null);
+  // Карточка компании по введённому ИНН (GET /companies/{inn}): название, статус, регион.
+  const [found, setFound] = useState(null);
 
   useEffect(() => {
     let alive = true;
@@ -43,12 +45,27 @@ export default function ApplicationForm({ product, purpose: initialPurpose, onBa
           setTerm(c.term_months);
           setPurpose((p) => p || c.purpose);
         }
+        // Если клиент успел нажать «Отправить» до подстановки, старые ошибки уже неверны.
+        setErrors((e) => ({ ...e, inn: undefined, amount: undefined, term_months: undefined, purpose: undefined }));
       })
       .catch(() => {});
     return () => {
       alive = false;
     };
   }, [product.id]);
+
+  // Как только ИНН набран полностью, показываем, какая это компания.
+  useEffect(() => {
+    if (!/^(\d{10}|\d{12})$/.test(inn)) return;
+    let alive = true;
+    getCompany(inn)
+      .then((c) => alive && setFound(c))
+      .catch((e) => alive && setFound({ error: e.status === 404 ? 'Компания с таким ИНН не найдена' : e.message }));
+    return () => {
+      alive = false;
+    };
+  }, [inn]);
+  const companyInfo = found && (found.error || found.inn === inn) ? found : null;
 
   function validate() {
     const e = {};
@@ -87,7 +104,7 @@ export default function ApplicationForm({ product, purpose: initialPurpose, onBa
       onSubmitted?.(submitted);
     } catch (e) {
       if (e.status === 422) {
-        setErrors(fieldErrors(e));
+        setErrors({ ...fieldErrors(e), ...errorField(e.message) });
         setFormError(e.message);
       } else if (e.status === 503) {
         setFormError('Оценка временно недоступна. Ваш черновик сохранён, попробуйте отправить ещё раз через минуту.');
@@ -109,8 +126,15 @@ export default function ApplicationForm({ product, purpose: initialPurpose, onBa
     };
   }
 
-  const rate = product.rate_from;
+  // Банк считает предложение по середине диапазона ставок продукта, по ней и примерный платёж.
+  const rate = product.base_rate ?? product.rate_from;
   const payment = rate != null ? monthlyPayment(amount, rate, term) : null;
+  const rateText =
+    product.rate_from != null && product.rate_to != null
+      ? `${formatRate(product.rate_from)}–${formatRate(product.rate_to)} %`
+      : rate != null
+        ? `от ${formatRate(rate)} %`
+        : null;
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-10">
@@ -159,16 +183,24 @@ export default function ApplicationForm({ product, purpose: initialPurpose, onBa
                 invalid={!!errors.inn}
               />
               <ErrorText>{errors.inn}</ErrorText>
-              {company && company.inn === inn && (
-                <p className="mt-2 text-sm text-alfa-gray-500">{company.name}: данные подтянуты из банка по ИНН</p>
+              {companyInfo?.error && <p className="mt-2 text-sm text-alfa-red-dark">{companyInfo.error}</p>}
+              {companyInfo && !companyInfo.error && (
+                <div className="mt-3 rounded-2xl bg-alfa-gray-50 p-4">
+                  <p className="font-semibold">{companyInfo.name}</p>
+                  <p className="mt-1 text-sm text-alfa-gray-500">
+                    {[companyInfo.status, companyInfo.region, companyInfo.reg_date && `с ${formatDate(companyInfo.reg_date)}`]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                </div>
               )}
-              {USE_MOCKS && (
+              {company && company.inn !== inn && (
                 <button
                   type="button"
-                  onClick={() => change(setInn, 'inn')('7701234567')}
+                  onClick={() => change(setInn, 'inn')(company.inn)}
                   className="mt-2 text-sm text-alfa-gray-500 underline hover:text-ink"
                 >
-                  Подставить тестовый ИНН
+                  Подставить ИНН {company.name}
                 </button>
               )}
             </div>
@@ -185,13 +217,15 @@ export default function ApplicationForm({ product, purpose: initialPurpose, onBa
           <dl className="mt-4 space-y-3">
             <Row label="Сумма" value={formatRub(amount)} />
             <Row label="Срок" value={formatMonths(term)} />
-            {rate != null && <Row label="Ставка" value={`от ${String(rate).replace('.', ',')} %`} />}
+            {rateText && <Row label="Ставка" value={rateText} />}
           </dl>
           {payment != null && (
             <div className="mt-5 rounded-2xl bg-alfa-gray-50 p-4">
               <p className="text-sm text-alfa-gray-500">Примерный платёж в месяц</p>
               <p className="mt-1 text-3xl font-bold">{formatRub(payment)}</p>
-              <p className="mt-1 text-xs text-alfa-gray-500">Точные условия банк покажет в решении</p>
+              <p className="mt-1 text-xs text-alfa-gray-500">
+                По ставке {formatRate(rate)} %. Точные условия банк покажет в решении
+              </p>
             </div>
           )}
 
@@ -293,19 +327,26 @@ function TermField({ value, onChange, min, max, error }) {
         />
         <span className="text-xl font-semibold text-alfa-gray-500">{monthsWord(value)}</span>
       </div>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={1}
-        value={clamp(value, min, max)}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="mt-3 w-full accent-alfa-red"
-      />
-      <div className="flex justify-between text-sm text-alfa-gray-500">
-        <span>{formatMonths(min)}</span>
-        <span>{formatMonths(max)}</span>
-      </div>
+      {min === max ? (
+        // У овердрафта срок один, ползунок не нужен.
+        <p className="mt-2 text-sm text-alfa-gray-500">Срок по этому продукту фиксированный: {formatMonths(max)}</p>
+      ) : (
+        <>
+          <input
+            type="range"
+            min={min}
+            max={max}
+            step={1}
+            value={clamp(value, min, max)}
+            onChange={(e) => onChange(Number(e.target.value))}
+            className="mt-3 w-full accent-alfa-red"
+          />
+          <div className="flex justify-between text-sm text-alfa-gray-500">
+            <span>{formatMonths(min)}</span>
+            <span>{formatMonths(max)}</span>
+          </div>
+        </>
+      )}
       <ErrorText>{error}</ErrorText>
     </div>
   );
@@ -382,6 +423,22 @@ function Row({ label, value }) {
       <dd className="font-semibold text-right">{value}</dd>
     </div>
   );
+}
+
+// Бизнес-ошибки 422 приходят строкой. Подсвечиваем поле, к которому они относятся.
+function errorField(message) {
+  if (/ИНН|[Кк]омпани/.test(message)) return { inn: message };
+  if (/[Сс]умм/.test(message)) return { amount: message };
+  if (/[Сс]рок/.test(message)) return { term_months: message };
+  return {};
+}
+
+function formatRate(rate) {
+  return Number(rate).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+}
+
+function formatDate(iso) {
+  return new Date(iso).toLocaleDateString('ru-RU');
 }
 
 function clamp(n, min, max) {

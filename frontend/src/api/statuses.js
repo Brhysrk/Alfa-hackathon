@@ -1,14 +1,11 @@
-// Статусы заявки: подписи для клиента и признаки «финальный» и «ждёт клиента».
-// Список соответствует docs/api-contract.md (часть 1 и предложения части 2)
-// и статусной модели из «Архитектура и план кредитного кабинета» (checking, enrichment, scoring, manual_review).
+// Статусы заявки по контракту API v0.4 (docs/api-contract.md, docs/bank-api.md).
+// После submit заявка сразу получает один из исходов: approved, counter_offer, info_requested,
+// rejected или manual_review. submitted и scored остаются этапами в events.
 export const STATUSES = {
   draft: { label: 'Черновик', final: false, waitsForClient: true },
   submitted: { label: 'Заявка отправлена', final: false, waitsForClient: false },
-  checking: { label: 'Проверяем полноту данных', final: false, waitsForClient: false },
-  enrichment: { label: 'Запрашиваем данные о бизнесе', final: false, waitsForClient: false },
-  scoring: { label: 'Оцениваем риск', final: false, waitsForClient: false },
-  manual_review: { label: 'Заявку смотрит кредитный специалист', final: false, waitsForClient: false },
   scored: { label: 'Оценка риска готова', final: false, waitsForClient: false },
+  manual_review: { label: 'Заявку смотрит кредитный специалист', final: false, waitsForClient: false },
   approved: { label: 'Одобрено', final: false, waitsForClient: true },
   counter_offer: { label: 'Встречное предложение', final: false, waitsForClient: true },
   info_requested: { label: 'Нужны дополнительные данные', final: false, waitsForClient: true },
@@ -18,22 +15,29 @@ export const STATUSES = {
   cancelled: { label: 'Вы отказались от предложения', final: true, waitsForClient: false },
 };
 
-// Этапы обработки, которые пишутся в history. Их проигрывает трекер на экране.
+// Подписи этапов для подробной истории (events: [{ status, created_at }]).
 export const STAGES = {
   draft: 'Черновик создан',
   submitted: 'Заявка отправлена',
-  checking: 'Проверяем полноту данных',
-  enrichment: 'Запрашиваем данные ЕГРЮЛ/ЕГРИП, ФНС и БКИ',
-  scoring: 'Оцениваем риск',
   scored: 'Оценка риска готова',
-  stop_factor: 'Найден стоп-фактор, скоринг не проводился',
-  revenue_mismatch: 'Выручка по выписке расходится с анкетой',
   manual_review: 'Заявка передана кредитному специалисту',
-  decision: 'Решение принято',
-  info_received: 'Получили дополнительные данные',
+  approved: 'Кредит одобрен',
+  counter_offer: 'Банк предложил другие условия',
+  info_requested: 'Банк запросил дополнительные данные',
+  rejected: 'Отказ',
   signing: 'Условия приняты, ждём подписания',
   issued: 'Кредит выдан',
   cancelled: 'Клиент отказался от предложения',
+};
+
+// Что заявка ждёт от клиента: поле next_action в ответе бэка.
+export const NEXT_ACTIONS = {
+  submit: 'Отправить заявку',
+  provide_info: 'Дополнить данные',
+  accept_or_decline: 'Принять или отклонить предложение',
+  sign: 'Подписать договор',
+  wait_review: 'Ждать решения специалиста',
+  none: 'Действий не требуется',
 };
 
 export function statusLabel(status) {
@@ -45,6 +49,7 @@ export function isFinal(status) {
 }
 
 // Пока заявка не финальная и не ждёт действия клиента, её нужно опрашивать.
+// На практике это manual_review: решение принимает сотрудник в другой вкладке.
 export function shouldPoll(status) {
   const s = STATUSES[status];
   return s ? !s.final && !s.waitsForClient : false;

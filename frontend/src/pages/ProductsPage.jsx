@@ -1,24 +1,33 @@
 import { useEffect, useState } from 'react';
-import { getProducts, sameProduct } from '../api/client';
+import { getProducts, getMyCompany, listApplications, sameProduct } from '../api/client';
+import AssistantDock from '../components/AssistantDock';
 import AssistantPanel from '../components/AssistantPanel';
+import StatusBadge from '../components/StatusBadge';
+import { formatDateTime, formatMonths, formatRub } from '../utils/format';
 
 // Цели клиента. Выбор цели подсвечивает подходящий продукт как «Рекомендуем»
 // и передаёт цель в форму заявки, если она есть в product.purposes.
 const GOALS = [
-  { key: 'stock', label: 'Закупить товар', purpose: 'Закупка товара', productId: 'p-working-capital' },
-  { key: 'equipment', label: 'Купить оборудование', purpose: 'Покупка оборудования', productId: 'p-investment' },
-  { key: 'new-point', label: 'Открыть новую точку', purpose: 'Открытие новой точки', productId: 'p-investment' },
-  { key: 'salary', label: 'Зарплата и аренда', purpose: 'Зарплата сотрудникам', productId: 'p-working-capital' },
-  { key: 'urgent', label: 'Срочно и немного', purpose: null, productId: 'p-express' },
+  { key: 'stock', label: 'Закупить товар', purpose: 'Закупка товара', productId: 'OBOR' },
+  { key: 'equipment', label: 'Купить оборудование', purpose: 'Покупка оборудования', productId: 'INV' },
+  { key: 'new-point', label: 'Открыть новую точку', purpose: 'Открытие новой точки', productId: 'INV' },
+  { key: 'salary', label: 'Зарплата и аренда', purpose: 'Зарплата сотрудникам', productId: 'OBOR' },
+  { key: 'gap', label: 'Кассовый разрыв', purpose: 'Кассовый разрыв', productId: 'OVD' },
+  { key: 'urgent', label: 'Срочно и немного', purpose: 'Срочные расходы', productId: 'EXP' },
 ];
 
-// Экран выбора продукта. onSelect(product, purpose) вызывается по кнопке «Оформить».
-export default function ProductsPage({ onSelect }) {
+// Экран выбора продукта. onSelect(product, purpose) вызывается по кнопке «Оформить»,
+// onOpen(application) открывает уже поданную заявку.
+export default function ProductsPage({ onSelect, onOpen }) {
   const [products, setProducts] = useState(null);
   const [error, setError] = useState('');
   const [goal, setGoal] = useState(null);
   // Продукт, который посоветовал ассистент.
   const [aiProductId, setAiProductId] = useState(null);
+  // Заявки клиента с сервера: после повторного входа их видно здесь.
+  const [applications, setApplications] = useState([]);
+  // Демо-компания клиента и её типовая заявка.
+  const [company, setCompany] = useState(null);
 
   function load() {
     setError('');
@@ -32,90 +41,134 @@ export default function ProductsPage({ onSelect }) {
     getProducts()
       .then(setProducts)
       .catch((e) => setError(e.message));
+    listApplications({ limit: 20 })
+      .then(setApplications)
+      .catch(() => {});
+    getMyCompany()
+      .then(setCompany)
+      .catch(() => {});
   }, []);
 
-  const recommendedId = goal?.productId ?? aiProductId;
+  // Без выбранной цели рекомендуем продукт из типовой заявки компании.
+  const recommendedId = goal?.productId ?? aiProductId ?? company?.product_id;
+  const productName = (id) => products?.find((p) => sameProduct(p.id, id))?.name ?? id;
+
+  const assistant = (
+    <AssistantPanel
+      title="Не знаете, что выбрать?"
+      subtitle="Опишите задачу своими словами, и ассистент подскажет подходящий кредит"
+      placeholder="Ваш вопрос"
+      suggestions={['Хочу купить оборудование', 'Нужны деньги срочно', 'Чем отличаются продукты?']}
+      context={{ screen: 'products', products }}
+      onAnswer={(answer) => {
+        if (answer.product_id) {
+          setAiProductId(answer.product_id);
+          setGoal(null);
+        }
+      }}
+    />
+  );
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-10">
-      <h1 className="text-3xl font-bold">Выберите кредит</h1>
-      <p className="mt-2 text-alfa-gray-500 text-lg">
-        Расскажите, на что нужны деньги, и мы подскажем подходящий вариант.
-      </p>
+    <AssistantDock panel={assistant}>
+      <main className="mx-auto max-w-6xl px-4 py-10">
+        {applications.length > 0 && (
+          <MyApplications applications={applications} productName={productName} onOpen={onOpen} />
+        )}
 
-      <section className="mt-8">
-        <h2 className="font-semibold">На что нужны деньги?</h2>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {GOALS.map((g) => {
-            const active = goal?.key === g.key;
-            return (
-              <button
-                key={g.key}
-                onClick={() => {
-                  setGoal(active ? null : g);
-                  setAiProductId(null);
-                }}
-                aria-pressed={active}
-                className={`rounded-full px-5 h-11 font-medium transition ${
-                  active ? 'bg-alfa-black text-white' : 'bg-surface hover:bg-alfa-gray-100'
-                }`}
-              >
-                {g.label}
-              </button>
-            );
-          })}
-        </div>
-      </section>
+        <h1 className="text-3xl font-bold">Выберите кредит</h1>
+        <p className="mt-2 text-alfa-gray-500 text-lg">
+          Расскажите, на что нужны деньги, и мы подскажем подходящий вариант.
+        </p>
+        {company && (
+          <p className="mt-1 text-alfa-gray-500">
+            Компания: <span className="font-medium text-ink">{company.name}</span>, ИНН {company.inn}
+          </p>
+        )}
 
-      <div className="mt-6">
-        <AssistantPanel
-          title="Не знаете, что выбрать? Спросите ассистента"
-          subtitle="Опишите задачу своими словами, и ассистент подскажет подходящий кредит"
-          placeholder="Например: нужно 2 млн на закупку товара к сезону"
-          suggestions={['Хочу купить оборудование', 'Нужны деньги срочно', 'Чем отличаются продукты?']}
-          context={{ screen: 'products', products }}
-          onAnswer={(answer) => {
-            if (answer.product_id) {
-              setAiProductId(answer.product_id);
-              setGoal(null);
-            }
-          }}
-        />
-      </div>
+        <section className="mt-8">
+          <h2 className="font-semibold">На что нужны деньги?</h2>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {GOALS.map((g) => {
+              const active = goal?.key === g.key;
+              return (
+                <button
+                  key={g.key}
+                  onClick={() => {
+                    setGoal(active ? null : g);
+                    setAiProductId(null);
+                  }}
+                  aria-pressed={active}
+                  className={`rounded-full px-5 h-11 font-medium transition ${
+                    active ? 'bg-alfa-black text-white' : 'bg-surface hover:bg-alfa-gray-100'
+                  }`}
+                >
+                  {g.label}
+                </button>
+              );
+            })}
+          </div>
+        </section>
 
-      {error && (
-        <div role="alert" className="mt-8 rounded-2xl bg-surface p-6 flex flex-wrap items-center justify-between gap-4">
-          <p className="text-alfa-red-dark">{error}</p>
-          <button onClick={load} className="rounded-xl px-5 h-11 font-medium bg-alfa-gray-100 hover:bg-alfa-gray-50">
-            Повторить
+
+        {error && (
+          <div role="alert" className="mt-8 rounded-2xl bg-surface p-6 flex flex-wrap items-center justify-between gap-4">
+            <p className="text-alfa-red-dark">{error}</p>
+            <button onClick={load} className="rounded-xl px-5 h-11 font-medium bg-alfa-gray-100 hover:bg-alfa-gray-50">
+              Повторить
+            </button>
+          </div>
+        )}
+
+        {!error && (
+          <div className="mt-8 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {products === null
+              ? [1, 2, 3].map((i) => <div key={i} className="h-80 rounded-3xl bg-surface animate-pulse" />)
+              : sortRecommendedFirst(products, recommendedId).map((product) => (
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    recommended={sameProduct(product.id, recommendedId)}
+                    onSelect={() => onSelect?.(product, purposeFor(product, goal))}
+                  />
+                ))}
+          </div>
+        )}
+
+        {products?.length === 0 && (
+          <p className="mt-8 text-alfa-gray-500">Сейчас нет доступных продуктов. Загляните позже.</p>
+        )}
+      </main>
+    </AssistantDock>
+  );
+}
+
+function MyApplications({ applications, productName, onOpen }) {
+  return (
+    <section className="mb-10">
+      <h2 className="text-xl font-bold">Ваши заявки</h2>
+      <div className="mt-4 grid gap-3 md:grid-cols-2">
+        {applications.map((a) => (
+          <button
+            key={a.id}
+            onClick={() => onOpen?.(a)}
+            className="min-w-0 flex items-center justify-between gap-4 rounded-2xl bg-surface p-4 text-left transition hover:shadow-[0_4px_16px_rgba(11,31,53,0.1)]"
+          >
+            <span className="min-w-0">
+              <span className="block font-semibold truncate">{productName(a.product_id)}</span>
+              <span className="block text-sm text-alfa-gray-500">
+                {formatRub(a.amount)} на {formatMonths(a.term_months)} · {formatDateTime(a.created_at)}
+              </span>
+            </span>
+            <StatusBadge status={a.status} />
           </button>
-        </div>
-      )}
-
-      {!error && (
-        <div className="mt-8 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {products === null
-            ? [1, 2, 3].map((i) => <div key={i} className="h-80 rounded-3xl bg-surface animate-pulse" />)
-            : sortRecommendedFirst(products, recommendedId).map((product) => (
-                <ProductCard
-                  key={product.id}
-                  product={product}
-                  recommended={sameProduct(product.id, recommendedId)}
-                  onSelect={() => onSelect?.(product, purposeFor(product, goal))}
-                />
-              ))}
-        </div>
-      )}
-
-      {products?.length === 0 && (
-        <p className="mt-8 text-alfa-gray-500">Сейчас нет доступных продуктов. Загляните позже.</p>
-      )}
-    </main>
+        ))}
+      </div>
+    </section>
   );
 }
 
 function ProductCard({ product, recommended, onSelect }) {
-  // Пока настоящий бэк отдаёт только id и name, поэтому каждое поле может отсутствовать.
   const hasAmount = product.min_amount != null && product.max_amount != null;
   const hasTerm = product.min_term_months != null && product.max_term_months != null;
 
@@ -132,8 +185,8 @@ function ProductCard({ product, recommended, onSelect }) {
         {product.requires_collateral === false && (
           <span className="ml-auto rounded-full bg-alfa-gray-100 px-3 py-1 text-xs font-medium">Без залога</span>
         )}
-        {product.requires_collateral === true && (
-          <span className="ml-auto rounded-full bg-alfa-gray-100 px-3 py-1 text-xs font-medium">Нужен залог</span>
+        {product.collateral && product.requires_collateral !== false && (
+          <span className="ml-auto rounded-full bg-alfa-gray-100 px-3 py-1 text-xs font-medium">Залог {product.collateral}</span>
         )}
       </div>
 
@@ -142,13 +195,30 @@ function ProductCard({ product, recommended, onSelect }) {
 
       <dl className="mt-6 space-y-3">
         {product.rate_from != null && (
-          <Row label="Ставка" value={`от ${formatRate(product.rate_from)} %`} />
+          <Row
+            label="Ставка"
+            value={
+              product.rate_to != null
+                ? `${formatRate(product.rate_from)}–${formatRate(product.rate_to)} %`
+                : `от ${formatRate(product.rate_from)} %`
+            }
+          />
         )}
         {hasAmount && (
           <Row label="Сумма" value={`${formatMoney(product.min_amount)} – ${formatMoney(product.max_amount)}`} />
         )}
         {hasTerm && (
-          <Row label="Срок" value={`${product.min_term_months} – ${formatMonths(product.max_term_months)}`} />
+          <Row
+            label="Срок"
+            value={
+              product.min_term_months === product.max_term_months
+                ? formatMonths(product.max_term_months)
+                : `${product.min_term_months} – ${formatMonths(product.max_term_months)}`
+            }
+          />
+        )}
+        {product.min_business_age_months != null && (
+          <Row label="Бизнесу не меньше" value={formatMonths(product.min_business_age_months)} />
         )}
       </dl>
 
@@ -201,12 +271,4 @@ function formatMoney(value) {
 
 function formatRate(rate) {
   return Number(rate).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
-}
-
-function formatMonths(n) {
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  if (mod10 === 1 && mod100 !== 11) return `${n} месяц`;
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${n} месяца`;
-  return `${n} месяцев`;
 }

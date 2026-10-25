@@ -14,10 +14,8 @@ const STYLES = {
 
 // Короткие подписи для таблицы сотрудника.
 const BANK_LABELS = {
+  draft: 'Черновик',
   submitted: 'Отправлена',
-  checking: 'Проверка данных',
-  enrichment: 'Обогащение',
-  scoring: 'Скоринг',
   scored: 'Скоринг готов',
   manual_review: 'Ручной разбор',
   approved: 'Одобрено',

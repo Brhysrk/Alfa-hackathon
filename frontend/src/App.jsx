@@ -40,11 +40,20 @@ export default function App() {
 }
 
 // Кабинет клиента: выбор продукта → форма заявки → статус.
+// С экрана продуктов можно открыть и уже поданную заявку.
 function ClientCabinet() {
   // Выбранный продукт и цель: { product, purpose }. Пока null, показываем каталог.
   const [selection, setSelection] = useState(null);
-  // Отправленная заявка. Когда она есть, показываем её статус.
+  // Открытая заявка. Когда она есть, показываем её статус.
   const [application, setApplication] = useState(null);
+  // Справочник продуктов { id: product }, чтобы показывать названия вместо id.
+  const [products, setProducts] = useState({});
+
+  useEffect(() => {
+    getProducts()
+      .then((list) => setProducts(Object.fromEntries(list.map((p) => [p.id, p]))))
+      .catch(() => {});
+  }, []);
 
   function goToProducts() {
     setSelection(null);
@@ -52,7 +61,14 @@ function ClientCabinet() {
   }
 
   if (application) {
-    return <ApplicationStatus application={application} productName={selection?.product.name} onBack={goToProducts} />;
+    return (
+      <ApplicationStatus
+        key={application.id}
+        application={application}
+        productName={products[application.product_id]?.name}
+        onBack={goToProducts}
+      />
+    );
   }
   if (selection) {
     return (
@@ -64,7 +80,7 @@ function ClientCabinet() {
       />
     );
   }
-  return <ProductsPage onSelect={(product, purpose) => setSelection({ product, purpose })} />;
+  return <ProductsPage onSelect={(product, purpose) => setSelection({ product, purpose })} onOpen={setApplication} />;
 }
 
 // Кабинет сотрудника банка: очередь заявок → карточка заявки.
