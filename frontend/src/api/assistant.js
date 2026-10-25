@@ -4,6 +4,7 @@
 // экране выбора продукта работают простые правила ниже.
 // Формат ответа для экранов: { text, product_id?, suggestions? }.
 import { USE_MOCKS, askApplicationAssistant } from './client.js';
+import { decisionFactors, mainAdvice } from '../utils/factors.js';
 //
 // question: текст вопроса клиента.
 // context: где задан вопрос и что известно, например
@@ -33,7 +34,7 @@ export async function askAssistant(question, context = {}, history = []) {
   await new Promise((r) => setTimeout(r, 600));
   const q = String(question).toLowerCase();
 
-  if (context.screen === 'status') return answerAboutApplication(q, context.application);
+  if (context.screen === 'status') return answerAboutApplication(q, context.application, context.product);
 
   if (q.includes('отлича') || q.includes('разниц') || q.includes('сравн')) {
     return {
@@ -48,17 +49,37 @@ export async function askAssistant(question, context = {}, history = []) {
   };
 }
 
-function answerAboutApplication(q, app) {
+// Быстрые вопросы после ответа на экране заявки.
+const STATUS_FOLLOW_UPS = ['Почему такое решение?', 'Как повысить шансы?', 'Что если увеличить срок?', 'Когда придут деньги?'];
+
+function answerAboutApplication(q, app, product) {
   const d = app?.decision;
-  if (!d) return { text: 'Решения пока нет. Как только банк его примет, я помогу разобраться в условиях.' };
+  const followUps = STATUS_FOLLOW_UPS;
+  if (!d) return { text: 'Решения пока нет. Как только банк его примет, я помогу разобраться в условиях.', suggestions: followUps };
+  const { helped, hurt } = decisionFactors(app.scoring, 2);
   const reasons = d.reasons?.length ? ` Главные причины: ${d.reasons.join('; ').toLowerCase().replace(/\.$/, '')}.` : '';
+  const plus = helped.length ? ` В плюс сыграло: ${helped.map((f) => f.title.toLowerCase()).join(', ')}.` : '';
+  const minus = hurt.length ? ` Оценку снизило: ${hurt.map((f) => f.title.toLowerCase()).join(', ')}.` : '';
 
   if (q.includes('шанс') || q.includes('повыс') || q.includes('улучш')) {
-    return { text: `${d.next_steps || 'Подайте заявку на меньшую сумму или на больший срок.'} Также помогает стабильная выручка на расчётном счёте и отсутствие просрочек.` };
+    const advice = mainAdvice(app, product) || hurt[0]?.advice || 'Держите выручку на расчётном счёте и платите по кредитам без просрочек';
+    return { text: `${advice}.${minus}`, suggestions: followUps };
+  }
+  if (q.includes('срок')) {
+    return {
+      text: 'Чем больше срок, тем меньше платёж в месяц, и тем проще уложиться в допустимую нагрузку: все платежи по кредитам должны быть не больше 40 % месячной выручки. Переплата по процентам при этом растёт. Посчитать варианты можно в калькуляторе на форме заявки.',
+      suggestions: followUps,
+    };
+  }
+  if (q.includes('деньг') || q.includes('когда') || q.includes('придут')) {
+    return {
+      text: 'После того как вы примете условия и подпишете договор кодом из СМС, деньги поступят на расчётный счёт в течение дня.',
+      suggestions: followUps,
+    };
   }
   if (d.outcome === 'counter_offer') {
-    return { text: `Банк готов выдать меньше, чем вы просили: так платёж в месяц укладывается в допустимую нагрузку на бизнес.${reasons}` };
+    return { text: `Банк готов выдать меньше, чем вы просили: так платёж в месяц укладывается в допустимую нагрузку на бизнес.${reasons}${plus}`, suggestions: followUps };
   }
-  if (d.outcome === 'rejected') return { text: `Решение основано на данных о бизнесе и кредитной истории.${reasons}` };
-  return { text: `Условия рассчитаны по данным о вашей выручке и кредитной истории.${reasons}` };
+  if (d.outcome === 'rejected') return { text: `Решение основано на данных о бизнесе и кредитной истории.${reasons}${minus}`, suggestions: followUps };
+  return { text: `Условия рассчитаны по данным о вашей выручке и кредитной истории.${reasons}${plus}${minus}`, suggestions: followUps };
 }

@@ -10,6 +10,8 @@ import {
 import { STAGES, statusLabel, shouldPoll } from '../api/statuses';
 import AssistantDock from '../components/AssistantDock';
 import AssistantPanel from '../components/AssistantPanel';
+import DecisionFactors from '../components/DecisionFactors';
+import { launchConfetti } from '../utils/confetti';
 
 const POLL_MS = 2000;
 
@@ -46,7 +48,7 @@ const STATUS_HINTS = {
 
 // Экран статуса заявки. Опрашивает сервер, пока заявка в обработке,
 // и показывает решение и следующее действие клиента.
-export default function ApplicationStatus({ application: initial, productName, onBack }) {
+export default function ApplicationStatus({ application: initial, productName, product, onBack }) {
   const [app, setApp] = useState(initial);
   const [pollError, setPollError] = useState('');
 
@@ -65,6 +67,22 @@ export default function ApplicationStatus({ application: initial, productName, o
     return () => clearInterval(timer);
   }, [polling, app.id]);
 
+  // Конфетти при одобрении и после подписания (статус issued). Один раз на заявку и статус,
+  // и только если это случилось только что, а не при открытии старой заявки из списка.
+  useEffect(() => {
+    if (app.status !== 'approved' && app.status !== 'issued') return;
+    const key = `confetti-${app.id}-${app.status}`;
+    const event = [...(app.events || [])].reverse().find((e) => e.status === app.status);
+    const fresh = event && Date.now() - new Date(event.created_at).getTime() < 5 * 60 * 1000;
+    try {
+      if (!fresh || sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, '1');
+    } catch {
+      if (!fresh) return;
+    }
+    launchConfetti();
+  }, [app.status, app.id, app.events]);
+
   // Ассистент отвечает по решению, поэтому появляется, когда решение уже есть.
   const assistant = app.decision ? (
     <AssistantPanel
@@ -72,8 +90,8 @@ export default function ApplicationStatus({ application: initial, productName, o
       title="Вопросы по решению?"
       subtitle="Ассистент объяснит условия и подскажет, что делать дальше"
       placeholder="Ваш вопрос"
-      suggestions={['Почему такое решение?', 'Как повысить шансы?']}
-      context={{ screen: 'status', application: app }}
+      suggestions={['Почему такое решение?', 'Как повысить шансы?', 'Когда придут деньги?']}
+      context={{ screen: 'status', application: app, product }}
     />
   ) : null;
 
@@ -106,7 +124,7 @@ export default function ApplicationStatus({ application: initial, productName, o
               )}
             </section>
 
-            <Outcome app={app} onChange={setApp} onBack={onBack} />
+            <Outcome app={app} product={product} onChange={setApp} onBack={onBack} />
 
           </div>
         </div>
@@ -121,24 +139,40 @@ function Tracker({ app, polling }) {
   const steps = stepsFor(app);
   const current = stepIndex(steps, app.status);
   const finishedBad = app.status === 'rejected' || app.status === 'cancelled';
+  const now = useNow(app.status === 'manual_review');
+  const eta = etaFor(app, now);
 
   return (
     <section className="rounded-3xl bg-surface p-6 lg:sticky lg:top-6">
-      <h2 className="text-lg font-bold">Ход заявки</h2>
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-lg font-bold">Ход заявки</h2>
+        <span className="text-sm text-alfa-gray-500">
+          Шаг {Math.min(current + 1, steps.length)} из {steps.length}
+        </span>
+      </div>
+      {eta && (
+        <p className={`fade-up mt-3 flex items-center gap-2 rounded-2xl px-4 py-3 text-sm font-medium ${eta.done ? 'bg-green-50 text-green-900 dark:bg-green-500/10 dark:text-green-200' : 'bg-alfa-gray-50'}`}>
+          <span aria-hidden="true">{eta.done ? '✓' : '◷'}</span>
+          {eta.text}
+        </p>
+      )}
       <ol className="mt-5">
         {steps.map((step, i) => {
           const done = i < current || (i === current && !polling && !finishedBad && app.status === 'issued');
           const active = i === current && !done;
           const time = stepTime(app.events, step.statuses);
           const last = i === steps.length - 1;
+          // Отрезок после текущего шага «бежит», пока заявка в работе или ждёт следующего шага.
+          const flowing = i === current && !done && !finishedBad;
           return (
             <li key={step.title} className="relative flex gap-4 pb-6 last:pb-0">
               {!last && (
-                <span
-                  className={`absolute left-[11px] top-7 bottom-1 w-0.5 ${i < current ? 'bg-alfa-red' : 'bg-alfa-gray-100'}`}
-                />
+                <span className="absolute left-[11px] top-7 bottom-1 w-0.5 overflow-hidden rounded-full bg-alfa-gray-100">
+                  {i < current && <span className="track-fill absolute inset-0 bg-alfa-red" style={{ animationDelay: `${i * 150}ms` }} />}
+                  {flowing && <span className="track-flow absolute inset-0 opacity-60" />}
+                </span>
               )}
-              <StepDot done={done} active={active} bad={active && finishedBad} pulse={active && polling} />
+              <StepDot done={done} active={active} bad={active && finishedBad} pulse={active && !finishedBad && (polling || app.status === 'manual_review')} />
               <div className="min-w-0">
                 <p className={`font-medium ${i > current ? 'text-alfa-gray-500' : ''}`}>{step.title}</p>
                 {time && <p className="text-sm text-alfa-gray-500">{formatTime(time)}</p>}
@@ -167,6 +201,56 @@ function Tracker({ app, polling }) {
   );
 }
 
+// Текущее время, которое обновляется раз в 10 секунд, пока active. Нужно для обратного отсчёта.
+function useNow(active) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    const timer = setInterval(() => setNow(Date.now()), 10000);
+    return () => clearInterval(timer);
+  }, [active]);
+  return now;
+}
+
+// Сколько ждать, как в отслеживании доставки. Ручной разбор в демо обычно занимает пару минут,
+// поэтому отсчитываем 2 минуты от передачи заявки специалисту.
+const REVIEW_MINUTES = 2;
+
+function etaFor(app, now) {
+  switch (app.status) {
+    case 'draft':
+    case 'submitted':
+    case 'scored':
+      return { text: 'Решение примерно через минуту' };
+    case 'manual_review': {
+      const since = stepTime(app.events, ['manual_review']);
+      const left = since ? Math.ceil((new Date(since).getTime() + REVIEW_MINUTES * 60000 - now) / 60000) : REVIEW_MINUTES;
+      if (left >= 2) return { text: `Решение примерно через ${left} ${minutesWord(left)}` };
+      if (left === 1) return { text: 'Решение примерно через минуту' };
+      return { text: 'Решение вот-вот появится' };
+    }
+    case 'approved':
+    case 'counter_offer':
+      return { text: 'Банк ждёт вашего ответа по условиям' };
+    case 'info_requested':
+      return { text: 'Банк ждёт от вас данные' };
+    case 'signing':
+      return { text: 'Осталось подписать договор, и деньги в пути' };
+    case 'issued':
+      return { text: 'Деньги поступят на счёт в течение дня', done: true };
+    default:
+      return null;
+  }
+}
+
+function minutesWord(n) {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return 'минуту';
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return 'минуты';
+  return 'минут';
+}
+
 function StepDot({ done, active, bad, pulse }) {
   if (done) {
     return (
@@ -190,13 +274,13 @@ function StepDot({ done, active, bad, pulse }) {
 
 // Что может сделать клиент, решает next_action с бэка: accept_or_decline, provide_info, sign,
 // wait_review, submit или none. Статус нужен только для текста и вида панели.
-function Outcome({ app, onChange, onBack }) {
+function Outcome({ app, product, onChange, onBack }) {
   const d = app.decision;
   if (app.next_action === 'accept_or_decline') {
     return app.status === 'counter_offer' ? (
-      <Offer app={app} onChange={onChange} title="Сравните условия" compare />
+      <Offer app={app} product={product} onChange={onChange} title="Сравните условия" compare />
     ) : (
-      <Offer app={app} onChange={onChange} title="Условия кредита" />
+      <Offer app={app} product={product} onChange={onChange} title="Условия кредита" />
     );
   }
   if (app.next_action === 'provide_info') return <InfoRequest app={app} onChange={onChange} />;
@@ -206,9 +290,7 @@ function Outcome({ app, onChange, onBack }) {
     case 'rejected':
       return (
         <Panel>
-          <h2 className="text-xl font-bold">Почему отказ</h2>
-          <ByOfficer decision={d} />
-          <Reasons reasons={d?.reasons} />
+          <DecisionFactors app={app} product={product} title="Что повлияло на решение" />
           {d?.next_steps && <NextSteps text={d.next_steps} />}
           <button onClick={onBack} className={secondaryButton + ' mt-6'}>
             Посмотреть другие продукты
@@ -244,14 +326,7 @@ function Outcome({ app, onChange, onBack }) {
     case 'manual_review':
       return (
         <Panel>
-          <h2 className="text-lg font-bold">Почему нужна проверка</h2>
-          <Reasons reasons={d?.reasons} />
-          {app.scoring?.reasons?.length > 0 && (
-            <>
-              <h3 className="mt-5 font-semibold">Что учтёт специалист</h3>
-              <Reasons reasons={app.scoring.reasons} />
-            </>
-          )}
+          <DecisionFactors app={app} product={product} title="Что учтёт специалист" adviceTitle="Что можно сделать уже сейчас" />
           {d?.next_steps && <NextSteps text={d.next_steps} />}
         </Panel>
       );
@@ -260,7 +335,7 @@ function Outcome({ app, onChange, onBack }) {
   }
 }
 
-function Offer({ app, onChange, title, compare = false }) {
+function Offer({ app, product, onChange, title, compare = false }) {
   const d = app.decision;
   const [loading, setLoading] = useState(null);
   const [error, setError] = useState('');
@@ -297,9 +372,7 @@ function Offer({ app, onChange, title, compare = false }) {
         <Terms decision={d} />
       )}
 
-      <h3 className="mt-6 font-semibold">Почему такое решение</h3>
-      <ByOfficer decision={d} />
-      <Reasons reasons={d.reasons} />
+      <DecisionFactors app={app} product={product} />
       {d.next_steps && <NextSteps text={d.next_steps} />}
 
       {error && <ErrorBox>{error}</ErrorBox>}
@@ -490,30 +563,9 @@ function Big({ label, value }) {
   );
 }
 
-function Reasons({ reasons }) {
-  if (!reasons?.length) return null;
-  return (
-    <ul className="mt-3 space-y-2">
-      {reasons.map((r, i) => (
-        <li key={i} className="flex gap-3">
-          <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-alfa-red" />
-          {/* Причины решения приходят строками, причины скоринга объектами { text, detail } */}
-          <span>{typeof r === 'string' ? r : r.text}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 // Обязательные поля дозапроса: флаги документов должны быть отмечены, остальные заполнены.
 function requiredFilled(fields, values) {
   return fields.every((f) => !f.required || (f.type === 'boolean' ? values[f.key] === true : String(values[f.key] ?? '').trim() !== ''));
-}
-
-// Пометка, что решение принял человек, а не автоматические правила.
-function ByOfficer({ decision }) {
-  if (decision?.source !== 'bank') return null;
-  return <p className="mt-2 text-sm text-alfa-gray-500">Решение принял кредитный специалист банка</p>;
 }
 
 function NextSteps({ text }) {

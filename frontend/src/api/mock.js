@@ -303,6 +303,12 @@ function autoDecision(app, outcome, reasons, nextSteps) {
       rate,
       monthly_payment: payment(amount, rate, app.term_months),
       product_id: prod.id,
+      // Бэк отдаёт здесь все признаки оффера, мок только те, что нужны экранам.
+      offer_features: {
+        monthly_revenue: p.monthly_revenue,
+        bki_monthly_payment: p.bki_monthly_payment,
+        new_payment: payment(amount, rate, app.term_months),
+      },
     });
   }
   if (outcome === 'info_requested') decision.info_request = structuredClone(p.info_request);

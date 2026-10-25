@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createApplication, submitApplication, fieldErrors, getCompany, getMyCompany, sameProduct } from '../api/client';
+import WhatIfCalculator from '../components/WhatIfCalculator';
 
 // Если в каталоге нет лимитов продукта, берём общие.
 const DEFAULT_LIMITS = { minAmount: 100000, maxAmount: 30000000, minTerm: 3, maxTerm: 60 };
@@ -227,6 +228,18 @@ export default function ApplicationForm({ product, purpose: initialPurpose, onBa
                 По ставке {formatRate(rate)} %. Точные условия банк покажет в решении
               </p>
             </div>
+          )}
+
+          {rate != null && (
+            <WhatIfCalculator
+              key={/^(\d{10}|\d{12})$/.test(inn) ? inn : 'no-inn'}
+              amount={amount}
+              term={term}
+              rate={rate}
+              product={product}
+              inn={/^(\d{10}|\d{12})$/.test(inn) ? inn : null}
+              onAmount={(v) => change(setAmount, 'amount')(clamp(v, limits.minAmount, limits.maxAmount))}
+            />
           )}
 
           <label className="mt-5 flex gap-3 items-start cursor-pointer">

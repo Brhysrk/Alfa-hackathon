@@ -60,6 +60,8 @@ export const PRODUCTS = [
 export const PERSONAS = [
   {
     "login": "demo01@alfa-demo.test",
+    "monthly_revenue": 15750000,
+    "bki_monthly_payment": 420000,
     "key": "ideal",
     "title": "Идеальный клиент -> одобрение",
     "name": "ООО «Ромашка Логистик»",
@@ -167,6 +169,8 @@ export const PERSONAS = [
   },
   {
     "login": "demo02@alfa-demo.test",
+    "monthly_revenue": 1050000,
+    "bki_monthly_payment": 45000,
     "key": "greedy",
     "title": "Просит слишком много -> контрпредложение",
     "name": "ИП Петров Алексей Викторович",
@@ -287,6 +291,8 @@ export const PERSONAS = [
   },
   {
     "login": "demo03@alfa-demo.test",
+    "monthly_revenue": 3937500,
+    "bki_monthly_payment": 0,
     "key": "nodocs",
     "title": "Нет выписки -> запрос документов",
     "name": "ООО «Вектор Строй»",
@@ -424,6 +430,8 @@ export const PERSONAS = [
   },
   {
     "login": "demo04@alfa-demo.test",
+    "monthly_revenue": 5250000,
+    "bki_monthly_payment": 620000,
     "key": "delinquent",
     "title": "Просрочки 90+ -> отказ",
     "name": "ООО «Гермес Трейд»",
@@ -549,6 +557,8 @@ export const PERSONAS = [
   },
   {
     "login": "demo05@alfa-demo.test",
+    "monthly_revenue": 1925000,
+    "bki_monthly_payment": 70000,
     "key": "liquidation",
     "title": "Ликвидируется -> стоп-фактор",
     "name": "ООО «Старт Ап»",
@@ -668,6 +678,8 @@ export const PERSONAS = [
   },
   {
     "login": "demo06@alfa-demo.test",
+    "monthly_revenue": 367500,
+    "bki_monthly_payment": 0,
     "key": "young_ip",
     "title": "Молодой ИП без КИ -> ручной разбор",
     "name": "ИП Иванова Мария Сергеевна",
@@ -793,6 +805,8 @@ export const PERSONAS = [
   },
   {
     "login": "demo07@alfa-demo.test",
+    "monthly_revenue": 6125000,
+    "bki_monthly_payment": 260000,
     "key": "taxdebt",
     "title": "Налоговая задолженность -> условия / контрпредложение",
     "name": "ООО «Эталон Продукт»",
@@ -913,6 +927,8 @@ export const PERSONAS = [
   },
   {
     "login": "demo08@alfa-demo.test",
+    "monthly_revenue": 21000000,
+    "bki_monthly_payment": 900000,
     "key": "investment",
     "title": "Инвестиционный кредит, сильная компания -> одобрение с оффером",
     "name": "ООО «Техно Маш»",
@@ -1020,6 +1036,8 @@ export const PERSONAS = [
   },
   {
     "login": "demo09@alfa-demo.test",
+    "monthly_revenue": 1575000,
+    "bki_monthly_payment": 90000,
     "key": "seasonal",
     "title": "Сезонный агробизнес -> урезанный овердрафт",
     "name": "ИП Сидоров Николай Андреевич",
@@ -1145,6 +1163,8 @@ export const PERSONAS = [
   },
   {
     "login": "demo10@alfa-demo.test",
+    "monthly_revenue": 2625000,
+    "bki_monthly_payment": 0,
     "key": "shell",
     "title": "Массовый адрес + дисквалификация -> отказ",
     "name": "ООО «Берег»",
@@ -1270,6 +1290,8 @@ export const PERSONAS = [
   },
   {
     "login": "demo11@alfa-demo.test",
+    "monthly_revenue": 2450000,
+    "bki_monthly_payment": 150000,
     "key": "borderline",
     "title": "Пограничный -> ручной разбор",
     "name": "ООО «Кофеин»",
@@ -1395,6 +1417,8 @@ export const PERSONAS = [
   },
   {
     "login": "demo12@alfa-demo.test",
+    "monthly_revenue": 262500,
+    "bki_monthly_payment": 0,
     "key": "inconsistent",
     "title": "Заявленная выручка не бьётся с оборотами -> уточнение данных",
     "name": "ИП Козлова Анна Дмитриевна",

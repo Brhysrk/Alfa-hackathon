@@ -66,6 +66,7 @@ function ClientCabinet() {
         key={application.id}
         application={application}
         productName={products[application.product_id]?.name}
+        product={products[application.product_id]}
         onBack={goToProducts}
       />
     );
