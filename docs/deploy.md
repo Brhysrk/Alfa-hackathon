@@ -51,7 +51,15 @@ docker compose ps -q | ForEach-Object { docker update --restart unless-stopped $
 Ассистент использует Qwen3.5-9B, запущенную в LM Studio на этом же компьютере. Сведения о модели и лицензии:
 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md#языковая-модель). Чтобы ассистент отвечал моделью:
 
-1. В LM Studio загрузите `lmstudio-community/Qwen3.5-9B-GGUF` (файл `Qwen3.5-9B-Q4_K_M.gguf`) и запустите локальный сервер на порту 1234.
+1. В LM Studio скачайте `lmstudio-community/Qwen3.5-9B-GGUF` (файл `Qwen3.5-9B-Q4_K_M.gguf`), запустите локальный сервер на порту 1234
+   и загрузите модель под именем `qwen3.5-9b`. Из командной строки (утилита `lms` ставится вместе с LM Studio):
+
+   ```powershell
+   lms server start --port 1234
+   lms load qwen/qwen3.5-9b --identifier qwen3.5-9b --context-length 8192 --gpu max -y
+   ```
+
+   Модель занимает около 6,5 ГБ памяти. После перезагрузки компьютера сервер и модель нужно запустить заново.
 2. В `.env` задайте:
 
    ```dotenv
