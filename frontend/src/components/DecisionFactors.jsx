@@ -44,7 +44,7 @@ export default function DecisionFactors({ app, product, title = 'Почему т
       {tips.length > 0 && (
         <div className="mt-4 rounded-2xl bg-sky-50 p-4 dark:bg-sky-500/10 fade-up">
           <p className="font-semibold text-sky-900 dark:text-sky-200">
-            {adviceTitle || (d?.outcome === 'counter_offer' ? 'Как получить всю сумму' : 'Как повысить шансы')}
+            {adviceTitle || (d?.outcome === 'counter_offer' ? 'Как получить всю сумму' : 'Что можно изменить')}
           </p>
           <ul className="mt-2 space-y-2">
             {tips.map((t) => (
@@ -54,6 +54,9 @@ export default function DecisionFactors({ app, product, title = 'Почему т
               </li>
             ))}
           </ul>
+          <p className="mt-3 text-xs text-sky-800/80 dark:text-sky-200/70">
+            Подсказки считаются по платежу и допустимой нагрузке. Условия по новой заявке банк определит после повторной оценки.
+          </p>
         </div>
       )}
     </div>

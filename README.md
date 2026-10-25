@@ -126,6 +126,7 @@ API_URL=http://localhost:8000 DEMO_PASSWORD='<из .env>' .venv/bin/python scrip
 | [integrations](docs/integrations.md) | Источники данных, проверки ответов и обработка сбоев |
 | [api-contract](docs/api-contract.md), [bank-api](docs/bank-api.md) | Клиентский и банковский API; [OpenAPI](docs/openapi.json), [Postman](docs/alfa-credit-cabinet.postman_collection.json) |
 | [frontend](docs/frontend.md) | Экраны и режимы интерфейса |
+| [product-rationale](docs/product-rationale.md) | Зачем нужна каждая функция и как проверить пользу |
 | [model-limitations](docs/model-limitations.md) | Ограничения модели и синтетики |
 | [deploy](docs/deploy.md) | Запуск стенда с туннелем Tuna и модель ассистента |
 | [ml/scoring](ml/scoring/README.md), [ml/reports](ml/reports) | Скоркарта и отчёты по модели |

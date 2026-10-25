@@ -106,7 +106,7 @@ export function mainAdvice(app, product) {
       if (monthlyPayment(amount, d.rate, months) <= limit) {
         return `Чтобы получить всю сумму, подайте заявку на ${months} мес.: платёж будет около ${formatRub(
           monthlyPayment(amount, d.rate, months),
-        )} в месяц, и он уложится в допустимую нагрузку`;
+        )} в месяц, и по расчёту он уложится в допустимую нагрузку; банк оценит новую заявку заново`;
       }
     }
     // Вся сумма не помещается даже на максимальный срок: показываем, сколько можно взять на нём.
@@ -115,11 +115,11 @@ export function mainAdvice(app, product) {
     if (maxTerm > app.term_months && best > Number(d.approved_amount)) {
       return `Вся сумма не укладывается в допустимую нагрузку. Если подать заявку на ${maxTerm} мес., можно получить до ${formatRub(
         best,
-      )} с тем же платежом около ${formatRub(limit)} в месяц`;
+      )} с тем же платежом около ${formatRub(limit)} в месяц (по расчёту; банк оценит заявку заново)`;
     }
     return `Вся сумма не укладывается в допустимую нагрузку. Примите ${formatRub(
       d.approved_amount,
-    )} сейчас: вовремя погашенный кредит поможет получить больше в следующий раз`;
+    )} сейчас: вовремя погашенный кредит может помочь получить больше в следующий раз`;
   }
 
   if (d.outcome === 'approved' || app.status === 'issued' || app.status === 'signing') return null;

@@ -117,7 +117,7 @@ export default function ApplicationStatus({ application: initial, productName, p
       title="Вопросы по решению?"
       subtitle="Ассистент объяснит условия и подскажет, что делать дальше"
       placeholder="Например: почему одобрили меньшую сумму?"
-      suggestions={['Почему такое решение?', 'Как повысить шансы?']}
+      suggestions={['Почему такое решение?', 'Что можно изменить в заявке?']}
       context={{ screen: 'status', application: app }}
     />
   ) : null;
