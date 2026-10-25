@@ -67,10 +67,10 @@ export default function ApplicationStatus({ application: initial, productName, p
     return () => clearInterval(timer);
   }, [polling, app.id]);
 
-  // Конфетти при одобрении и после подписания (статус issued). Один раз на заявку и статус,
+  // Конфетти после подписания (статус issued). Один раз на заявку,
   // и только если это случилось только что, а не при открытии старой заявки из списка.
   useEffect(() => {
-    if (app.status !== 'approved' && app.status !== 'issued') return;
+    if (app.status !== 'issued') return;
     const key = `confetti-${app.id}-${app.status}`;
     const event = [...(app.events || [])].reverse().find((e) => e.status === app.status);
     const fresh = event && Date.now() - new Date(event.created_at).getTime() < 5 * 60 * 1000;
