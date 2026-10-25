@@ -1,0 +1,42 @@
+name: Demo checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install -r backend/requirements-dev.txt
+      - run: python -m pytest -q
+      - run: python scripts/export_openapi.py --check
+      - run: python scripts/export_postman.py --check
+      - run: npm install --global pnpm@11.25.0
+      - run: pnpm install --frozen-lockfile
+        working-directory: frontend
+      - run: pnpm build && pnpm lint
+        working-directory: frontend
+      - name: Check deployment tools in a separate environment
+        run: |
+          python -m venv "$RUNNER_TEMP/deploy-tools"
+          "$RUNNER_TEMP/deploy-tools/bin/python" -m pip install --no-cache-dir -r deploy/requirements.txt
+          "$RUNNER_TEMP/deploy-tools/bin/python" scripts/deploy_space.py --help
+          "$RUNNER_TEMP/deploy-tools/bin/hf" --help
+      - run: python scripts/build_space.py
+  clean-start:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build without cache and verify PostgreSQL demo
+        run: ./scripts/smoke_docker.sh

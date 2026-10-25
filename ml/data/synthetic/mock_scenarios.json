@@ -1,0 +1,8 @@
+{
+ "5099900039": {
+  "bki": {"fail": "timeout", "times": 1}
+ },
+ "0299900083": {
+  "fns": {"fail": "unavailable", "times": 2}
+ }
+}

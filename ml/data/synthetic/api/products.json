@@ -1,0 +1,74 @@
+[
+  {
+    "id": "p-overdraft",
+    "name": "Краткосрочный кредит",
+    "description": "Разовая сумма на 12 месяцев на оборотные средства и кассовые разрывы, погашение равными платежами",
+    "minAmount": 100000,
+    "maxAmount": 5000000,
+    "minTermMonths": 12,
+    "maxTermMonths": 12,
+    "rateFrom": 21.0,
+    "rateTo": 26.0,
+    "minBusinessAgeMonths": 6,
+    "purposes": [
+      "Пополнение оборотных средств",
+      "Кассовый разрыв"
+    ],
+    "requiresCollateral": false
+  },
+  {
+    "id": "p-working-capital",
+    "name": "Кредит на пополнение оборотных средств",
+    "description": "Для закупки товара и текущих расходов",
+    "minAmount": 300000,
+    "maxAmount": 30000000,
+    "minTermMonths": 6,
+    "maxTermMonths": 36,
+    "rateFrom": 19.0,
+    "rateTo": 26.0,
+    "minBusinessAgeMonths": 12,
+    "purposes": [
+      "Закупка товара и сырья",
+      "Пополнение оборотных средств",
+      "Сезонный запас"
+    ],
+    "requiresCollateral": false
+  },
+  {
+    "id": "p-investment",
+    "name": "Инвестиционный кредит",
+    "description": "Для покупки оборудования, ремонта и расширения бизнеса",
+    "minAmount": 500000,
+    "maxAmount": 100000000,
+    "minTermMonths": 12,
+    "maxTermMonths": 84,
+    "rateFrom": 17.0,
+    "rateTo": 23.0,
+    "minBusinessAgeMonths": 12,
+    "purposes": [
+      "Покупка оборудования",
+      "Расширение бизнеса",
+      "Ремонт и обновление помещения",
+      "Транспорт и спецтехника"
+    ],
+    "requiresCollateral": false
+  },
+  {
+    "id": "p-express",
+    "name": "Экспресс-кредит без залога",
+    "description": "Небольшая сумма на короткий срок без залога",
+    "minAmount": 50000,
+    "maxAmount": 3000000,
+    "minTermMonths": 3,
+    "maxTermMonths": 24,
+    "rateFrom": 24.0,
+    "rateTo": 32.0,
+    "minBusinessAgeMonths": 3,
+    "purposes": [
+      "Срочные расходы",
+      "Закупка товара и сырья",
+      "Реклама и маркетинг"
+    ],
+    "requiresCollateral": false
+  }
+]

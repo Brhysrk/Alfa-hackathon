@@ -1,0 +1,67 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: alfa
+      POSTGRES_USER: alfa
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U alfa -d alfa"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      DATABASE_URL: postgresql+psycopg://alfa:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/alfa
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:?Set DEMO_PASSWORD}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
+      ML_SCORING_DIR: /ml/scoring
+      DATA_DIR: /ml/data/synthetic
+      DEMO_DATE: ${DEMO_DATE:-2026-10-19}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_TIMEOUT: ${LLM_TIMEOUT:-60}
+      LLM_REASONING_EFFORT: ${LLM_REASONING_EFFORT:-none}
+      PIPELINE_MODE: ${PIPELINE_MODE:-background}
+      PIPELINE_ATTEMPTS: ${PIPELINE_ATTEMPTS:-2}
+      PIPELINE_BACKOFF_MS: ${PIPELINE_BACKOFF_MS:-300}
+      PIPELINE_LEASE_SECONDS: ${PIPELINE_LEASE_SECONDS:-120}
+      PIPELINE_STAGE_TIMEOUT: ${PIPELINE_STAGE_TIMEOUT:-30}
+      MOCK_LATENCY_MS: ${MOCK_LATENCY_MS:-400}
+      MOCK_SCENARIOS_PATH: ${MOCK_SCENARIOS_PATH:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    volumes:
+      - ./ml:/ml:ro
+
+    depends_on:
+      db:
+        condition: service_healthy
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-/api}
+        VITE_USE_MOCKS: "false"
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-5173}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+volumes:
+  postgres_data:

@@ -1,16 +1,22 @@
-# React + Vite
+# Интерфейс кредитного кабинета
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React-приложение содержит клиентский кабинет и рабочее место сотрудника банка.
+Для запуска всего проекта используйте [корневой README](../README.md),
+порядок демонстрации описан в [сценарии проверки](../docs/demo-guide.md).
 
-Currently, two official plugins are available:
+Нужны Node.js 22.13+ и pnpm 11.25.0. После запуска backend на порту 8000:
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```sh
+npx --yes pnpm@11.25.0 install --frozen-lockfile
+VITE_USE_MOCKS=false VITE_API_URL=http://localhost:8000 npx --yes pnpm@11.25.0 dev --host 127.0.0.1 --port 5173 --strictPort
+```
 
-## React Compiler
+Откройте http://localhost:5173, пароль демо-аккаунтов возьмите из серверного .env. Обновление страницы сохраняет вход (токен в sessionStorage вкладки) и открытый экран (маршруты в адресе).
+Если VITE_USE_MOCKS не переопределён, .env.development включает самостоятельные заглушки.
+Конфигурация настоящего API и отличия заглушек описаны в [слое API](src/api/README.md),
+обзор экранов и ограничения — в [документации frontend](../docs/frontend.md).
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+```sh
+npx --yes pnpm@11.25.0 build
+npx --yes pnpm@11.25.0 lint
+```
