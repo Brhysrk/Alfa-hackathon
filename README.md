@@ -113,7 +113,7 @@ Linux и macOS: в первом терминале запустите API:
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install -r backend/requirements-dev.txt
+.venv/bin/python -m pip install -r backend/requirements-dev.txt -c backend/requirements-tested.txt
 .venv/bin/python scripts/run_local.py
 ```
 
@@ -129,7 +129,7 @@ Windows PowerShell: первый терминал:
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r backend/requirements-dev.txt
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements-dev.txt -c backend/requirements-tested.txt
 .\.venv\Scripts\python.exe scripts/run_local.py
 ```
 
